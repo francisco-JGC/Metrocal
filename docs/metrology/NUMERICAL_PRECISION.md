@@ -100,7 +100,7 @@ Un redondeo de presentación nunca propaga hacia los cálculos siguientes.
 | Entrada obligatoria ausente | se detiene | `missing_input` |
 | Entrada opcional ausente | se propaga como `missing` | `entrada_opcional_ausente` |
 | Hueco dentro de una serie | se omite del agregado, **no cuenta como cero** | — |
-| Desviación muestral con menos de 2 valores | se detiene | `domain_error` |
+| Desviación sample_value con menos de 2 valores | se detiene | `domain_error` |
 | Tipo distinto al declarado | se detiene | `type_mismatch` |
 | Conversión entre dimensiones distintas | se detiene | `unit_conversion` |
 | Límite de nodos o pasos superado | se detiene | `execution_limit` |

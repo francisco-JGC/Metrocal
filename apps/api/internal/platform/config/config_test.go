@@ -14,7 +14,7 @@ func setValid(t *testing.T) {
 	t.Setenv("SESSION_SIGNING_KEY", strings.Repeat("b", 40))
 }
 
-func TestLoadAceptaUnaConfiguracionValida(t *testing.T) {
+func TestLoadAcceptsAValidConfiguration(t *testing.T) {
 	setValid(t)
 	t.Setenv("API_PORT", "9000")
 
@@ -30,7 +30,7 @@ func TestLoadAceptaUnaConfiguracionValida(t *testing.T) {
 	}
 }
 
-func TestLoadExigeLosSecretosObligatorios(t *testing.T) {
+func TestLoadRequiresMandatorySecrets(t *testing.T) {
 	t.Setenv("DATABASE_URL", "")
 	t.Setenv("ENGINE_INTERNAL_TOKEN", "")
 	t.Setenv("SESSION_SIGNING_KEY", "")
@@ -46,7 +46,7 @@ func TestLoadExigeLosSecretosObligatorios(t *testing.T) {
 	}
 }
 
-func TestLoadRechazaSecretosDemasiadoCortos(t *testing.T) {
+func TestLoadRejectsTooShortSecrets(t *testing.T) {
 	setValid(t)
 	t.Setenv("ENGINE_INTERNAL_TOKEN", "corto")
 
@@ -55,7 +55,7 @@ func TestLoadRechazaSecretosDemasiadoCortos(t *testing.T) {
 	}
 }
 
-func TestProduccionExigeCookiesSegurasYCorsExplicito(t *testing.T) {
+func TestProductionRequiresSecureCookiesAndExplicitCORS(t *testing.T) {
 	setValid(t)
 	t.Setenv("METROCAL_ENV", "production")
 	t.Setenv("SESSION_COOKIE_SECURE", "false")
@@ -73,7 +73,7 @@ func TestProduccionExigeCookiesSegurasYCorsExplicito(t *testing.T) {
 	}
 }
 
-func TestProduccionRechazaComodinEnCors(t *testing.T) {
+func TestProductionRejectsWildcardInCORS(t *testing.T) {
 	setValid(t)
 	t.Setenv("METROCAL_ENV", "production")
 	t.Setenv("SESSION_COOKIE_SECURE", "true")

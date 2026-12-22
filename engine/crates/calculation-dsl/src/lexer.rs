@@ -321,7 +321,7 @@ mod tests {
     }
 
     #[test]
-    fn reconoce_operadores_y_literales() {
+    fn recognizes_operators_and_literals() {
         assert_eq!(
             kinds("masa_neta * 2.5e-3 >= 1"),
             vec![
@@ -336,7 +336,7 @@ mod tests {
     }
 
     #[test]
-    fn reconoce_palabras_reservadas() {
+    fn recognizes_reserved_words() {
         assert_eq!(
             kinds("true and not false"),
             vec![
@@ -350,7 +350,7 @@ mod tests {
     }
 
     #[test]
-    fn rechaza_caracteres_no_permitidos() {
+    fn rejects_disallowed_characters() {
         // `$`, `;` y `@` podrian habilitar inyeccion si se toleraran.
         for src in ["a $ b", "a; b", "a @ b"] {
             assert!(
@@ -361,7 +361,7 @@ mod tests {
     }
 
     #[test]
-    fn rechaza_asignacion_simple() {
+    fn rejects_plain_assignment() {
         assert!(matches!(
             tokenize("a = 1"),
             Err(LexError::UnexpectedCharacter { .. })
@@ -369,7 +369,7 @@ mod tests {
     }
 
     #[test]
-    fn rechaza_texto_sin_cerrar() {
+    fn rejects_unterminated_text() {
         assert!(matches!(
             tokenize("\"abc"),
             Err(LexError::UnterminatedText { .. })
@@ -377,7 +377,7 @@ mod tests {
     }
 
     #[test]
-    fn rechaza_expresiones_demasiado_largas() {
+    fn rejects_overlong_expressions() {
         let source = "1+".repeat(MAX_EXPRESSION_LEN);
         assert!(matches!(tokenize(&source), Err(LexError::TooLong { .. })));
     }

@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 describe('SystemStatus', () => {
-  it('muestra el estado de cada componente reportado por la API', async () => {
+  it('shows the status of every component reported by the API', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
@@ -47,7 +47,7 @@ describe('SystemStatus', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it('informa el fallo sin romper la interfaz cuando la API no responde', async () => {
+  it('reports the failure without breaking the UI when the API is unreachable', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
 
     renderWithQuery();

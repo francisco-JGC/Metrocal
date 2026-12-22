@@ -102,7 +102,7 @@ mod tests {
     use proptest::prelude::*;
 
     #[test]
-    fn acepta_identificadores_semanticos() {
+    fn accepts_semantic_identifiers() {
         for name in [
             "masa_neta",
             "lectura_1",
@@ -115,7 +115,7 @@ mod tests {
     }
 
     #[test]
-    fn rechaza_referencias_de_hoja_de_calculo() {
+    fn rejects_spreadsheet_references() {
         for name in ["A1", "B23", "AB7", "ZZZ9999"] {
             assert!(
                 matches!(
@@ -128,7 +128,7 @@ mod tests {
     }
 
     #[test]
-    fn rechaza_palabras_reservadas_y_caracteres_invalidos() {
+    fn rejects_reserved_words_and_invalid_characters() {
         assert!(matches!(
             validate_identifier("and"),
             Err(IdentifierError::ReservedWord(_))
@@ -150,14 +150,14 @@ mod tests {
     proptest! {
         /// El analizador nunca debe entrar en panico, cualquiera que sea la entrada.
         #[test]
-        fn el_analisis_nunca_entra_en_panico(source in ".{0,200}") {
+        fn parsing_never_panics(source in ".{0,200}") {
             let _ = parse(&source);
         }
 
         /// Una suma de literales positivos produce exactamente tres nodos.
         /// (Un literal negativo anade un nodo de negacion unaria.)
         #[test]
-        fn suma_de_literales_es_estable(a in 0.0f64..1e6, b in 0.0f64..1e6) {
+        fn literal_addition_is_stable(a in 0.0f64..1e6, b in 0.0f64..1e6) {
             let source = format!("({a:?}) + ({b:?})");
             let expr = parse(&source).expect("expresion valida");
             prop_assert_eq!(expr.node_count(), 3);
@@ -166,7 +166,7 @@ mod tests {
 
         /// Un literal negativo se analiza como negacion unaria de un literal.
         #[test]
-        fn el_literal_negativo_es_una_negacion_unaria(a in 1e-6f64..1e6) {
+        fn a_negative_literal_is_a_unary_negation(a in 1e-6f64..1e6) {
             let expr = parse(&format!("-{a:?}")).expect("expresion valida");
             prop_assert_eq!(expr.node_count(), 2);
             prop_assert_eq!(expr.depth(), 2);

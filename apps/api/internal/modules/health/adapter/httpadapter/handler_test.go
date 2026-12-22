@@ -30,7 +30,7 @@ func newRouter(status domain.Status) http.Handler {
 	return r
 }
 
-func TestReadyzDevuelve200CuandoTodoOpera(t *testing.T) {
+func TestReadyzReturns200WhenEverythingIsOperational(t *testing.T) {
 	rec := httptest.NewRecorder()
 	newRouter(domain.StatusOK).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 
@@ -46,7 +46,7 @@ func TestReadyzDevuelve200CuandoTodoOpera(t *testing.T) {
 	}
 }
 
-func TestReadyzDevuelve503CuandoUnaDependenciaCriticaFalla(t *testing.T) {
+func TestReadyzReturns503WhenACriticalDependencyFails(t *testing.T) {
 	rec := httptest.NewRecorder()
 	newRouter(domain.StatusDown).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 
@@ -55,7 +55,7 @@ func TestReadyzDevuelve503CuandoUnaDependenciaCriticaFalla(t *testing.T) {
 	}
 }
 
-func TestHealthzRespondeAunqueLasDependenciasFallen(t *testing.T) {
+func TestHealthzRespondsEvenIfDependenciesFail(t *testing.T) {
 	rec := httptest.NewRecorder()
 	newRouter(domain.StatusDown).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 

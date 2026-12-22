@@ -20,7 +20,7 @@ func (f fakeProbe) Check(context.Context) domain.ComponentCheck {
 	return domain.ComponentCheck{Status: f.status}
 }
 
-func TestLivenessNoConsultaDependencias(t *testing.T) {
+func TestLivenessDoesNotQueryDependencies(t *testing.T) {
 	service := app.NewService("metrocal-api", "1.2.3",
 		fakeProbe{name: "postgres", status: domain.StatusDown, critical: true})
 
@@ -33,14 +33,14 @@ func TestLivenessNoConsultaDependencias(t *testing.T) {
 	}
 }
 
-func TestReadinessAgregaElEstadoDeTodasLasDependencias(t *testing.T) {
+func TestReadinessAggregatesAllDependencyStatuses(t *testing.T) {
 	cases := []struct {
 		name     string
 		probes   []domain.Probe
 		expected domain.Status
 	}{
 		{
-			name: "todo operativo",
+			name: "everything operational",
 			probes: []domain.Probe{
 				fakeProbe{name: "postgres", status: domain.StatusOK, critical: true},
 				fakeProbe{name: "engine", status: domain.StatusOK, critical: true},
@@ -48,7 +48,7 @@ func TestReadinessAgregaElEstadoDeTodasLasDependencias(t *testing.T) {
 			expected: domain.StatusOK,
 		},
 		{
-			name: "dependencia critica caida",
+			name: "critical dependency down",
 			probes: []domain.Probe{
 				fakeProbe{name: "postgres", status: domain.StatusDown, critical: true},
 				fakeProbe{name: "engine", status: domain.StatusOK, critical: true},
@@ -56,7 +56,7 @@ func TestReadinessAgregaElEstadoDeTodasLasDependencias(t *testing.T) {
 			expected: domain.StatusDown,
 		},
 		{
-			name: "dependencia no critica caida solo degrada",
+			name: "non-critical dependency down only degrades",
 			probes: []domain.Probe{
 				fakeProbe{name: "postgres", status: domain.StatusOK, critical: true},
 				fakeProbe{name: "storage", status: domain.StatusDown, critical: false},

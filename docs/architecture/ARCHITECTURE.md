@@ -98,10 +98,10 @@ Reglas verificadas automáticamente:
 
 | Regla | Verificación |
 |-------|--------------|
-| `domain` no importa `net/http`, `chi`, `pgx`, `database/sql`, `encoding/json` | `TestElDominioNoDependeDeInfraestructura` |
-| `app` no importa transporte ni persistencia concreta | `TestLaCapaDeAplicacionNoDependeDeInfraestructura` |
-| Los módulos no se importan entre sí | `TestLosModulosNoSeImportanEntreSi` |
-| `platform` no depende de casos de uso de negocio | `TestLaPlataformaNoDependeDeLosModulosDeNegocio` |
+| `domain` no importa `net/http`, `chi`, `pgx`, `database/sql`, `encoding/json` | `TestDomainDoesNotDependOnInfrastructure` |
+| `app` no importa transporte ni persistencia concreta | `TestApplicationLayerDoesNotDependOnInfrastructure` |
+| Los módulos no se importan entre sí | `TestModulesDoNotImportEachOther` |
+| `platform` no depende de casos de uso de negocio | `TestPlatformDoesNotDependOnBusinessModules` |
 
 `platform/server` es la única excepción: es el ensamblador que inyecta las
 dependencias de cada módulo.

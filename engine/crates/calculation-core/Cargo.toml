@@ -19,7 +19,7 @@ proptest = { workspace = true }
 serde_json = { workspace = true }
 
 [[bench]]
-name = "evaluacion"
+name = "evaluation"
 harness = false
 
 [lints]

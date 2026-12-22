@@ -151,7 +151,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sin_politica_no_se_modifica_el_valor() {
+    fn without_a_policy_the_value_is_untouched() {
         let policy = NumericPolicy::default();
         let value = 1.0 / 3.0;
         assert_eq!(policy.apply_output(value), value);
@@ -159,7 +159,7 @@ mod tests {
     }
 
     #[test]
-    fn los_modos_de_redondeo_difieren_en_los_empates() {
+    fn rounding_modes_differ_on_ties() {
         assert_eq!(round(0.5, RoundingMode::HalfAwayFromZero, None), 1.0);
         assert_eq!(round(0.5, RoundingMode::HalfToEven, None), 0.0);
         assert_eq!(round(1.5, RoundingMode::HalfToEven, None), 2.0);
@@ -168,7 +168,7 @@ mod tests {
     }
 
     #[test]
-    fn redondea_a_decimales_declarados() {
+    fn rounds_to_declared_decimal_places() {
         let policy = NumericPolicy {
             output_rounding: RoundingMode::HalfAwayFromZero,
             output_precision: Some(Precision::DecimalPlaces { places: 3 }),
@@ -178,7 +178,7 @@ mod tests {
     }
 
     #[test]
-    fn redondea_a_cifras_significativas() {
+    fn rounds_to_significant_digits() {
         let policy = NumericPolicy {
             output_rounding: RoundingMode::HalfAwayFromZero,
             output_precision: Some(Precision::SignificantDigits { digits: 2 }),
@@ -189,7 +189,7 @@ mod tests {
     }
 
     #[test]
-    fn el_cero_se_conserva_exacto() {
+    fn zero_is_preserved_exactly() {
         let policy = NumericPolicy {
             output_rounding: RoundingMode::HalfAwayFromZero,
             output_precision: Some(Precision::SignificantDigits { digits: 3 }),

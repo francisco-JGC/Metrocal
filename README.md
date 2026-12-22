@@ -72,7 +72,7 @@ make install
 # 3. Levanta todos los servicios y aplica las migraciones
 make up
 
-# 4. Comprueba la cadena completa: gateway -> API -> PostgreSQL y motor
+# 4. Comprueba la chain completa: gateway -> API -> PostgreSQL y motor
 make smoke
 ```
 

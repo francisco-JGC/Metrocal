@@ -67,7 +67,7 @@ Tres controles sobre `metrocal.audit_event`:
 Lo que esto **no** garantiza: un atacante con acceso de superusuario y tiempo
 suficiente podría reescribir la cadena completa. La defensa frente a ese caso
 es operativa (copias de seguridad fuera de línea, exportación periódica de la
-cadena a un medio independiente) y queda pendiente de la fase de despliegue.
+chain a un medio independiente) y queda pendiente de la fase de despliegue.
 
 La comprobación de humo (`make smoke`) verifica que un `UPDATE` sobre la
 bitácora falla.

@@ -147,7 +147,7 @@ make lint      # linting y formato de todo el repositorio
 make test      # pruebas de todo el repositorio
 make contracts # JSON Schema, ejemplos y OpenAPI
 make up        # entorno local
-make smoke     # cadena navegador -> API -> PostgreSQL y motor
+make smoke     # chain navegador -> API -> PostgreSQL y motor
 ```
 
 Por componente:
@@ -165,10 +165,24 @@ Si algo falla, se reporta el fallo. No se "arregla" ocultándolo.
 
 ## 6. Convenciones de código
 
-- **Idioma:** interfaz, documentación, mensajes de error y nombres de prueba en
-  español. Identificadores de código en inglés cuando sea el idioma natural del
-  lenguaje (`struct`, `func`, nombres de paquetes), en español cuando describen
-  conceptos del dominio metrológico.
+- **Idioma — regla única:** el **código va en inglés**; los **comentarios van en
+  español**.
+
+  | Elemento | Idioma | Ejemplo |
+  |----------|--------|---------|
+  | Identificadores: tipos, funciones, variables, campos, módulos | inglés | `fn rounds_to_declared_decimal_places`, `forbiddenInDomain` |
+  | Nombres de prueba y descripciones (`it`, `t.Run`, `#[test]`) | inglés | `it('caps the backoff at 10 minutes')` |
+  | Nombres de archivo | inglés | `internal_api.rs`, `health.spec.ts` |
+  | Comentarios y documentación de código (`///`, `//`, docstrings) | **español** | `/// Devuelve la serie contenida, si la hay.` |
+  | Mensajes de error y textos de interfaz | **español** | `"la serie esta vacia"` |
+  | Documentación del repositorio (`docs/`, `README`) | **español** | — |
+
+  Los mensajes de error y la interfaz van en español porque son **producto**:
+  los lee un metrólogo, no un desarrollador.
+
+  Excepción pendiente de decisión: los nombres del catálogo de funciones del
+  DSL (`promedio`, `redondear`, `convertir`) están en español porque los
+  escriben los usuarios al configurar métodos. Ver `AGENTS.md` §6.1.
 - **Comentarios:** explican *por qué*, no *qué*. Un comentario que repite el
   código sobra.
 - **Errores:** siempre con contexto suficiente para diagnosticar sin depurador.

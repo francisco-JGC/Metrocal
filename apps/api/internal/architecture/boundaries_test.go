@@ -15,8 +15,8 @@ import (
 	"testing"
 )
 
-// prohibidosEnDominio lista las dependencias que el nucleo no puede importar.
-var prohibidosEnDominio = []string{
+// forbiddenInDomain lista las dependencias que el nucleo no puede importar.
+var forbiddenInDomain = []string{
 	"net/http",
 	"github.com/go-chi/chi",
 	"github.com/jackc/pgx",
@@ -24,24 +24,24 @@ var prohibidosEnDominio = []string{
 	"encoding/json",
 }
 
-// prohibidosEnAplicacion: la capa de casos de uso tampoco conoce el transporte
+// forbiddenInApplication: la capa de casos de uso tampoco conoce el transporte
 // ni el motor de persistencia concreto; se comunica por puertos.
-var prohibidosEnAplicacion = []string{
+var forbiddenInApplication = []string{
 	"net/http",
 	"github.com/go-chi/chi",
 	"github.com/jackc/pgx",
 	"database/sql",
 }
 
-func TestElDominioNoDependeDeInfraestructura(t *testing.T) {
-	verificarCapa(t, "domain", prohibidosEnDominio)
+func TestDomainDoesNotDependOnInfrastructure(t *testing.T) {
+	verifyLayer(t, "domain", forbiddenInDomain)
 }
 
-func TestLaCapaDeAplicacionNoDependeDeInfraestructura(t *testing.T) {
-	verificarCapa(t, "app", prohibidosEnAplicacion)
+func TestApplicationLayerDoesNotDependOnInfrastructure(t *testing.T) {
+	verifyLayer(t, "app", forbiddenInApplication)
 }
 
-func TestLosModulosNoSeImportanEntreSi(t *testing.T) {
+func TestModulesDoNotImportEachOther(t *testing.T) {
 	root := moduleRoot(t)
 	modulesDir := filepath.Join(root, "internal", "modules")
 
@@ -64,13 +64,13 @@ func TestLosModulosNoSeImportanEntreSi(t *testing.T) {
 					continue
 				}
 				t.Errorf("%s importa otro modulo directamente (%s); use un puerto explicito",
-					relativo(root, path), imported)
+					relativePath(root, path), imported)
 			}
 		})
 	}
 }
 
-func TestLaPlataformaNoDependeDeLosModulosDeNegocio(t *testing.T) {
+func TestPlatformDoesNotDependOnBusinessModules(t *testing.T) {
 	root := moduleRoot(t)
 	// `platform/server` es la unica excepcion: es el ensamblador que inyecta
 	// las dependencias de cada modulo.
@@ -83,13 +83,13 @@ func TestLaPlataformaNoDependeDeLosModulosDeNegocio(t *testing.T) {
 			// depender de casos de uso ni de adaptadores de otros modulos.
 			if strings.Contains(imported, "/internal/modules/") && !strings.HasSuffix(imported, "/domain") {
 				t.Errorf("%s depende de la capa de aplicacion o de un adaptador de negocio (%s)",
-					relativo(root, path), imported)
+					relativePath(root, path), imported)
 			}
 		}
 	})
 }
 
-func verificarCapa(t *testing.T, capa string, prohibidos []string) {
+func verifyLayer(t *testing.T, capa string, prohibidos []string) {
 	t.Helper()
 	root := moduleRoot(t)
 	modulesDir := filepath.Join(root, "internal", "modules")
@@ -99,7 +99,7 @@ func verificarCapa(t *testing.T, capa string, prohibidos []string) {
 		t.Fatalf("no fue posible leer los modulos: %v", err)
 	}
 
-	revisados := 0
+	inspected := 0
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
@@ -108,20 +108,20 @@ func verificarCapa(t *testing.T, capa string, prohibidos []string) {
 		if _, err := os.Stat(layerDir); err != nil {
 			continue
 		}
-		revisados++
+		inspected++
 		walkGoFiles(t, layerDir, func(path string, imports []string) {
 			for _, imported := range imports {
 				for _, prohibido := range prohibidos {
 					if imported == prohibido || strings.HasPrefix(imported, prohibido+"/") {
 						t.Errorf("%s importa %q, prohibido en la capa %q",
-							relativo(root, path), imported, capa)
+							relativePath(root, path), imported, capa)
 					}
 				}
 			}
 		})
 	}
 
-	if revisados == 0 {
+	if inspected == 0 {
 		t.Fatalf("no se encontro ninguna capa %q que verificar", capa)
 	}
 }
@@ -174,7 +174,7 @@ func moduleRoot(t *testing.T) string {
 	return ""
 }
 
-func relativo(root, path string) string {
+func relativePath(root, path string) string {
 	rel, err := filepath.Rel(root, path)
 	if err != nil {
 		return path

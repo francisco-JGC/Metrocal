@@ -371,28 +371,28 @@ mod tests {
     }
 
     #[test]
-    fn respeta_la_precedencia_aritmetica() {
+    fn respects_arithmetic_precedence() {
         assert_eq!(render(&parsed("1 + 2 * 3")), "(1 + (2 * 3))");
         assert_eq!(render(&parsed("(1 + 2) * 3")), "((1 + 2) * 3)");
     }
 
     #[test]
-    fn la_potencia_asocia_por_la_derecha() {
+    fn power_is_right_associative() {
         assert_eq!(render(&parsed("2 ^ 3 ^ 2")), "(2 ^ (3 ^ 2))");
     }
 
     #[test]
-    fn la_resta_asocia_por_la_izquierda() {
+    fn subtraction_is_left_associative() {
         assert_eq!(render(&parsed("10 - 3 - 2")), "((10 - 3) - 2)");
     }
 
     #[test]
-    fn la_comparacion_tiene_menor_precedencia_que_la_aritmetica() {
+    fn comparison_binds_looser_than_arithmetic() {
         assert_eq!(render(&parsed("a + 1 >= b * 2")), "((a + 1) >= (b * 2))");
     }
 
     #[test]
-    fn analiza_llamadas_anidadas() {
+    fn parses_nested_calls() {
         let expr = parsed("promedio(lectura_1, maximo(lectura_2, 0))");
         assert_eq!(render(&expr), "promedio(lectura_1, maximo(lectura_2, 0))");
         assert_eq!(
@@ -406,7 +406,7 @@ mod tests {
     }
 
     #[test]
-    fn rechaza_expresiones_incompletas() {
+    fn rejects_incomplete_expressions() {
         assert!(matches!(parse("1 +"), Err(ParseError::Unexpected { .. })));
         assert!(matches!(
             parse("(1 + 2"),
@@ -420,7 +420,7 @@ mod tests {
     }
 
     #[test]
-    fn acota_el_anidamiento() {
+    fn bounds_nesting_depth() {
         let deep = format!(
             "{}1{}",
             "(".repeat(MAX_DEPTH + 5),
@@ -430,7 +430,7 @@ mod tests {
     }
 
     #[test]
-    fn acota_el_numero_de_argumentos() {
+    fn bounds_argument_count() {
         let args = vec!["1"; MAX_ARGS + 2].join(", ");
         assert!(matches!(
             parse(&format!("f({args})")),

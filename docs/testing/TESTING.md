@@ -37,9 +37,9 @@ make engine-bench    # benchmarks de Criterion
 | Políticas numéricas | `calculation-core/src/policy.rs` | modos de redondeo, decimales, cifras significativas, cero exacto |
 | Grafo | `calculation-core/src/graph.rs` | orden topológico, determinismo, ciclos, autorreferencias, recálculo incremental |
 | Funciones | `calculation-functions/src/lib.rs` | estadística, dominios inválidos, series con huecos, conversión |
-| Integración | `calculation-core/tests/evaluacion.rs` | compilación + ejecución completas |
-| Traza | `calculation-trace/tests/traza.rs` | sustitución de valores, versiones, serialización |
-| Interfaz interna | `calculation-service/tests/api_interna.rs` | autenticación, validación, ejecución, errores |
+| Integración | `calculation-core/tests/evaluation.rs` | compilación + ejecución completas |
+| Traza | `calculation-trace/tests/trace.rs` | sustitución de valores, versiones, serialización |
+| Interfaz interna | `calculation-service/tests/internal_api.rs` | autenticación, validación, ejecución, errores |
 
 ### Pruebas basadas en propiedades (Proptest)
 
@@ -50,13 +50,13 @@ make engine-bench    # benchmarks de Criterion
 
 ### Golden master
 
-La prueba `la_ejecucion_es_reproducible` ejecuta 50 veces el mismo método con
+La prueba `execution_is_reproducible` ejecuta 50 veces el mismo método con
 las mismas entradas y compara los resultados bit a bit. Cuando existan casos
 históricos aprobados de Metrocal, se añadirán como casos dorados en la fase 3.
 
 ### Benchmarks
 
-`engine/crates/calculation-core/benches/evaluacion.rs` mide compilación y
+`engine/crates/calculation-core/benches/evaluation.rs` mide compilación y
 ejecución de cadenas de 10, 100 y 500 variables. **No se publican cifras como
 objetivos de rendimiento**: solo sirven para comparar contra una ejecución
 previa en el mismo equipo. En integración continua solo se comprueba que

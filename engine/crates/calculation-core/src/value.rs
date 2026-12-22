@@ -107,7 +107,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cero_ausente_y_no_aplicable_son_distintos() {
+    fn zero_missing_and_not_applicable_are_distinct() {
         assert_ne!(Value::Number(0.0), Value::Missing);
         assert_ne!(Value::Missing, Value::NotApplicable);
         assert!(!Value::Number(0.0).is_absent());
@@ -116,7 +116,7 @@ mod tests {
     }
 
     #[test]
-    fn no_se_construyen_numeros_no_finitos() {
+    fn non_finite_numbers_cannot_be_built() {
         assert_eq!(Value::number(f64::NAN), None);
         assert_eq!(Value::number(f64::INFINITY), None);
         assert_eq!(Value::number(0.0), Some(Value::Number(0.0)));

@@ -25,7 +25,7 @@ La comprobación de humo verifica que `UPDATE` y `DELETE` fallan.
 
 - **Solo permisos:** un error de configuración los anula sin dejar rastro.
 - **Solo disparadores:** un superusuario los desactiva sin dejar rastro.
-- **Tabla de auditoría en un sistema externo (almacenamiento WORM, libro
+- **Tabla de auditoría en un sistema externo (almacenamiento WORM, workbook
   mayor gestionado):** mayor garantía, pero añade un servicio de
   infraestructura que hoy no está justificado. Queda como opción si la
   acreditación lo exige.
@@ -38,7 +38,7 @@ tres y aun así deja la cadena rota.
 **En contra, y declarado explícitamente:** un atacante con acceso de
 superusuario y tiempo suficiente podría reescribir la cadena completa. La
 defensa frente a ese escenario es operativa —exportación periódica de la
-cadena a un medio independiente— y queda pendiente de la fase de despliegue.
+chain a un medio independiente— y queda pendiente de la fase de despliegue.
 
 **No se afirmará que un registro es inmutable solo porque está almacenado en
 PostgreSQL.**

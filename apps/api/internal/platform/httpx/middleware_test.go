@@ -14,7 +14,7 @@ func okHandler() http.Handler {
 	})
 }
 
-func TestCorrelationIDSeGeneraCuandoFalta(t *testing.T) {
+func TestCorrelationIDIsGeneratedWhenMissing(t *testing.T) {
 	var observed string
 	handler := httpx.WithCorrelationID(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		observed = httpx.CorrelationID(r.Context())
@@ -31,7 +31,7 @@ func TestCorrelationIDSeGeneraCuandoFalta(t *testing.T) {
 	}
 }
 
-func TestCorrelationIDRechazaValoresPeligrosos(t *testing.T) {
+func TestCorrelationIDRejectsDangerousValues(t *testing.T) {
 	var observed string
 	handler := httpx.WithCorrelationID(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		observed = httpx.CorrelationID(r.Context())
@@ -47,7 +47,7 @@ func TestCorrelationIDRechazaValoresPeligrosos(t *testing.T) {
 	}
 }
 
-func TestCORSSoloPermiteOrigenesDeclarados(t *testing.T) {
+func TestCORSOnlyAllowsDeclaredOrigins(t *testing.T) {
 	handler := httpx.CORS([]string{"https://app.metrocal.local"})(okHandler())
 
 	allowed := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -67,7 +67,7 @@ func TestCORSSoloPermiteOrigenesDeclarados(t *testing.T) {
 	}
 }
 
-func TestSecurityHeadersSeAplicanSiempre(t *testing.T) {
+func TestSecurityHeadersAreAlwaysApplied(t *testing.T) {
 	rec := httptest.NewRecorder()
 	httpx.SecurityHeaders(okHandler()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 
@@ -83,7 +83,7 @@ func TestSecurityHeadersSeAplicanSiempre(t *testing.T) {
 	}
 }
 
-func TestRateLimiterBloqueaTrasAgotarLaRafaga(t *testing.T) {
+func TestRateLimiterBlocksAfterTheBurstIsExhausted(t *testing.T) {
 	limiter := httpx.NewRateLimiter(1, 2)
 	handler := limiter.Middleware(okHandler())
 
@@ -104,7 +104,7 @@ func TestRateLimiterBloqueaTrasAgotarLaRafaga(t *testing.T) {
 	}
 }
 
-func TestProblemUsaElTipoDeMedioNormalizado(t *testing.T) {
+func TestProblemUsesTheNormalizedMediaType(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/ruta", nil)
 	httpx.WriteProblem(rec, req, http.StatusBadRequest, "solicitud_invalida", "falta un campo")

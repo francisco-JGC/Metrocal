@@ -46,7 +46,7 @@ impl FunctionRegistry for EmptyRegistry {
 }
 
 /// Cadena de `n` variables intermedias encadenadas sobre una entrada.
-fn cadena(n: usize) -> MethodDefinition {
+fn chain(n: usize) -> MethodDefinition {
     let mut variables = vec![VariableDef {
         name: "entrada".to_owned(),
         role: VariableRole::Input,
@@ -92,10 +92,10 @@ fn cadena(n: usize) -> MethodDefinition {
     }
 }
 
-fn bench_compilacion(c: &mut Criterion) {
+fn bench_compilation(c: &mut Criterion) {
     let mut group = c.benchmark_group("compilacion");
     for size in [10usize, 100, 500] {
-        let definition = cadena(size);
+        let definition = chain(size);
         group.bench_with_input(BenchmarkId::from_parameter(size), &definition, |b, def| {
             b.iter(|| {
                 let compiled = CompiledMethod::compile(def, &EmptyRegistry);
@@ -106,10 +106,10 @@ fn bench_compilacion(c: &mut Criterion) {
     group.finish();
 }
 
-fn bench_ejecucion(c: &mut Criterion) {
+fn bench_execution(c: &mut Criterion) {
     let mut group = c.benchmark_group("ejecucion");
     for size in [10usize, 100, 500] {
-        let definition = cadena(size);
+        let definition = chain(size);
         let Ok(compiled) = CompiledMethod::compile(&definition, &EmptyRegistry) else {
             continue;
         };
@@ -133,5 +133,5 @@ fn bench_ejecucion(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench_compilacion, bench_ejecucion);
+criterion_group!(benches, bench_compilation, bench_execution);
 criterion_main!(benches);

@@ -14,7 +14,7 @@ import (
 
 const token = "token-interno-de-prueba-con-longitud-suficiente"
 
-func TestClientePresentaElTokenInterno(t *testing.T) {
+func TestClientPresentsTheInternalToken(t *testing.T) {
 	var observed string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		observed = r.Header.Get("Authorization")
@@ -36,7 +36,7 @@ func TestClientePresentaElTokenInterno(t *testing.T) {
 	}
 }
 
-func TestClientePropagaLosErroresRemotos(t *testing.T) {
+func TestClientPropagatesRemoteErrors(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 		_, _ = w.Write([]byte(`{"title":"error_de_calculo"}`))
@@ -55,7 +55,7 @@ func TestClientePropagaLosErroresRemotos(t *testing.T) {
 	}
 }
 
-func TestLaSondaReportaCaidaCuandoElMotorNoResponde(t *testing.T) {
+func TestProbeReportsDownWhenTheEngineIsUnreachable(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))

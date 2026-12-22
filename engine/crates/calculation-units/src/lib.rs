@@ -274,31 +274,31 @@ mod tests {
     }
 
     #[test]
-    fn resuelve_unidades_del_catalogo() {
+    fn resolves_units_from_catalog() {
         assert_eq!(unit("kg").dimension(), Dimension::Mass);
         assert!(matches!(Unit::parse("parsecs"), Err(UnitError::Unknown(_))));
     }
 
     #[test]
-    fn convierte_dentro_de_la_misma_dimension() {
+    fn converts_within_the_same_dimension() {
         let converted = unit("g").convert(1500.0, &unit("kg"));
         assert_eq!(converted, Ok(1.5));
     }
 
     #[test]
-    fn rechaza_conversiones_entre_dimensiones_distintas() {
+    fn rejects_conversions_across_dimensions() {
         let result = unit("kg").convert(1.0, &unit("m"));
         assert!(matches!(result, Err(UnitError::DimensionMismatch { .. })));
     }
 
     #[test]
-    fn la_conversion_a_la_misma_unidad_es_la_identidad_exacta() {
+    fn same_unit_conversion_is_the_exact_identity() {
         let value = 0.123_456_789_012_345_67_f64;
         assert_eq!(unit("degC").convert(value, &unit("degC")), Ok(value));
     }
 
     #[test]
-    fn temperatura_es_afin_no_proporcional() {
+    fn temperature_is_affine_not_proportional() {
         // 0 degC == 273.15 K. Un factor puro daria 0 K: el offset es obligatorio.
         assert_eq!(unit("degC").convert(0.0, &unit("K")), Ok(273.15));
         assert_eq!(unit("K").convert(273.15, &unit("degC")), Ok(0.0));

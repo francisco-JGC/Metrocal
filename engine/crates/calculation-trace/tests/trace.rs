@@ -37,7 +37,7 @@ fn variable(
 }
 
 #[test]
-fn registra_cada_paso_con_su_sustitucion_de_valores() {
+fn records_each_step_with_its_value_substitution() {
     let definition = MethodDefinition {
         method_code: "PRUEBA-01".to_owned(),
         version_id: "v1".to_owned(),

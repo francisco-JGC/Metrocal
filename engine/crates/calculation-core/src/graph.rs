@@ -213,7 +213,7 @@ mod tests {
     }
 
     #[test]
-    fn ordena_respetando_las_dependencias() {
+    fn orders_respecting_dependencies() {
         let g = graph(&[
             ("resultado", &["media"]),
             ("media", &["l1", "l2"]),
@@ -228,7 +228,7 @@ mod tests {
     }
 
     #[test]
-    fn el_orden_es_determinista() {
+    fn the_order_is_deterministic() {
         let g = graph(&[("c", &["a", "b"]), ("a", &[]), ("b", &[])]);
         let first = g.topological_order().expect("aciclico");
         for _ in 0..20 {
@@ -237,7 +237,7 @@ mod tests {
     }
 
     #[test]
-    fn detecta_dependencias_circulares() {
+    fn detects_circular_dependencies() {
         let g = graph(&[("a", &["b"]), ("b", &["c"]), ("c", &["a"])]);
         match g.topological_order() {
             Err(DefinitionError::CircularDependency { path }) => {
@@ -252,7 +252,7 @@ mod tests {
     }
 
     #[test]
-    fn detecta_autorreferencias() {
+    fn detects_self_references() {
         let g = graph(&[("a", &["a"])]);
         assert!(matches!(
             g.topological_order(),
@@ -261,7 +261,7 @@ mod tests {
     }
 
     #[test]
-    fn calcula_el_conjunto_afectado_por_un_cambio() {
+    fn computes_the_set_affected_by_a_change() {
         let g = graph(&[
             ("l1", &[]),
             ("media", &["l1", "l2"]),

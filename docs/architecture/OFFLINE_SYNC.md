@@ -101,7 +101,7 @@ estado `conflict` y:
   remoto o fusionar campo a campo.
 
 El estado `conflict` está excluido de `dueOperations()`, verificado por la
-prueba `no reintenta automaticamente una operacion en conflicto`.
+prueba `does not automatically retry a conflicted operation`.
 
 ## 5. Indicadores en la interfaz
 

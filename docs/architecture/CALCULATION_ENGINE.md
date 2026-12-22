@@ -150,7 +150,7 @@ admiten unidades definidas ad hoc por el usuario.
 | Mismas versiones registradas | cada respuesta incluye versión del motor, del núcleo y del catálogo |
 | Misma entrada reproducible | el motor no consulta estado externo |
 
-La prueba `la_ejecucion_es_reproducible` ejecuta 50 veces el mismo método y
+La prueba `execution_is_reproducible` ejecuta 50 veces el mismo método y
 compara los resultados bit a bit.
 
 ## 7. Rendimiento
@@ -167,7 +167,7 @@ Optimizaciones previstas, en orden de aplicación:
 ejecución sin evidencia de un cuello de botella real, porque cualquiera de
 esas técnicas puede alterar el orden de operaciones.
 
-Los benchmarks están en `engine/crates/calculation-core/benches/evaluacion.rs`
+Los benchmarks están en `engine/crates/calculation-core/benches/evaluation.rs`
 (`make engine-bench`). Miden compilación y ejecución de cadenas de 10, 100 y
 500 variables. **Sus cifras solo son comparables contra una ejecución previa
 en el mismo equipo**; no se publican como objetivos de rendimiento.

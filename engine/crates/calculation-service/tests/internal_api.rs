@@ -53,7 +53,7 @@ fn authorized_post(path: &str, body: serde_json::Value) -> Request<Body> {
         .expect("solicitud valida")
 }
 
-fn metodo_ejemplo() -> serde_json::Value {
+fn sample_method() -> serde_json::Value {
     serde_json::json!({
         "method_code": "PRUEBA-01",
         "version_id": "v1",
@@ -72,7 +72,7 @@ fn metodo_ejemplo() -> serde_json::Value {
 }
 
 #[tokio::test]
-async fn la_sonda_de_vida_no_exige_token() {
+async fn the_liveness_probe_requires_no_token() {
     let request = Request::builder()
         .uri("/healthz")
         .body(Body::empty())
@@ -84,7 +84,7 @@ async fn la_sonda_de_vida_no_exige_token() {
 }
 
 #[tokio::test]
-async fn la_sonda_de_disponibilidad_reporta_las_versiones() {
+async fn the_readiness_probe_reports_the_versions() {
     let request = Request::builder()
         .uri("/readyz")
         .body(Body::empty())
@@ -95,7 +95,7 @@ async fn la_sonda_de_disponibilidad_reporta_las_versiones() {
 }
 
 #[tokio::test]
-async fn las_rutas_de_negocio_exigen_el_token_interno() {
+async fn business_routes_require_the_internal_token() {
     let request = Request::builder()
         .uri("/v1/catalog/functions")
         .body(Body::empty())
@@ -106,7 +106,7 @@ async fn las_rutas_de_negocio_exigen_el_token_interno() {
 }
 
 #[tokio::test]
-async fn rechaza_un_token_incorrecto() {
+async fn rejects_an_incorrect_token() {
     let request = Request::builder()
         .uri("/v1/catalog/functions")
         .header(
@@ -120,7 +120,7 @@ async fn rechaza_un_token_incorrecto() {
 }
 
 #[tokio::test]
-async fn publica_el_catalogo_de_funciones() {
+async fn publishes_the_function_catalog() {
     let request = Request::builder()
         .uri("/v1/catalog/functions")
         .header("authorization", format!("Bearer {TOKEN}"))
@@ -137,10 +137,10 @@ async fn publica_el_catalogo_de_funciones() {
 }
 
 #[tokio::test]
-async fn valida_una_definicion_correcta() {
+async fn validates_a_correct_definition() {
     let request = authorized_post(
         "/v1/methods/validate",
-        serde_json::json!({ "method": metodo_ejemplo() }),
+        serde_json::json!({ "method": sample_method() }),
     );
     let (status, body) = send(request).await;
     assert_eq!(status, StatusCode::OK);
@@ -149,8 +149,8 @@ async fn valida_una_definicion_correcta() {
 }
 
 #[tokio::test]
-async fn reporta_los_errores_de_una_definicion_invalida() {
-    let mut method = metodo_ejemplo();
+async fn reports_the_errors_of_an_invalid_definition() {
+    let mut method = sample_method();
     method["variables"][2]["formula"] = serde_json::json!("lectura - inexistente");
 
     let request = authorized_post(
@@ -164,11 +164,11 @@ async fn reporta_los_errores_de_una_definicion_invalida() {
 }
 
 #[tokio::test]
-async fn ejecuta_un_calculo_y_devuelve_la_traza() {
+async fn evaluates_a_calculation_and_returns_the_trace() {
     let request = authorized_post(
         "/v1/calculations/evaluate",
         serde_json::json!({
-            "method": metodo_ejemplo(),
+            "method": sample_method(),
             "inputs": {
                 "lectura": { "kind": "number", "value": 100.2 },
                 "patron": { "kind": "number", "value": 100.0 }
@@ -184,8 +184,8 @@ async fn ejecuta_un_calculo_y_devuelve_la_traza() {
 }
 
 #[tokio::test]
-async fn un_error_de_calculo_no_devuelve_un_resultado() {
-    let mut method = metodo_ejemplo();
+async fn a_calculation_error_returns_no_result() {
+    let mut method = sample_method();
     method["variables"][2]["formula"] = serde_json::json!("lectura / patron");
 
     let request = authorized_post(

@@ -213,7 +213,7 @@ mod tests {
     use calculation_core::value::Value;
 
     #[test]
-    fn sustituye_identificadores_completos() {
+    fn substitutes_whole_identifiers() {
         let inputs = vec![
             ("lectura".to_owned(), Value::Number(10.5)),
             ("lectura_patron".to_owned(), Value::Number(10.0)),
@@ -222,13 +222,13 @@ mod tests {
     }
 
     #[test]
-    fn no_sustituye_coincidencias_parciales() {
+    fn does_not_substitute_partial_matches() {
         let inputs = vec![("a".to_owned(), Value::Number(1.0))];
         assert_eq!(substitute("abc + a", &inputs), "abc + 1");
     }
 
     #[test]
-    fn distingue_ausente_de_cero_en_la_sustitucion() {
+    fn distinguishes_missing_from_zero_in_the_substitution() {
         let inputs = vec![
             ("x".to_owned(), Value::Missing),
             ("y".to_owned(), Value::Number(0.0)),

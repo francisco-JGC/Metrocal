@@ -89,7 +89,7 @@ fn compile(definition: &MethodDefinition) -> CompiledMethod {
 }
 
 #[test]
-fn ejecuta_un_metodo_sencillo_en_orden_topologico() {
+fn runs_a_simple_method_in_topological_order() {
     let definition = method(vec![
         variable(
             "desviacion",
@@ -120,7 +120,7 @@ fn ejecuta_un_metodo_sencillo_en_orden_topologico() {
 }
 
 #[test]
-fn no_redondea_los_resultados_intermedios_por_omision() {
+fn does_not_round_intermediate_results_by_default() {
     let definition = method(vec![
         variable("a", VariableRole::Input, None),
         variable("intermedio", VariableRole::Intermediate, Some("a / 3")),
@@ -142,7 +142,7 @@ fn no_redondea_los_resultados_intermedios_por_omision() {
 }
 
 #[test]
-fn conserva_el_valor_sin_formatear_junto_al_publicado() {
+fn keeps_the_raw_value_alongside_the_published_one() {
     let mut definition = method(vec![
         variable("a", VariableRole::Input, None),
         variable("resultado", VariableRole::Result, Some("a / 3")),
@@ -176,7 +176,7 @@ fn conserva_el_valor_sin_formatear_junto_al_publicado() {
 }
 
 #[test]
-fn la_division_por_cero_es_un_error_no_un_valor() {
+fn division_by_zero_is_an_error_not_a_value() {
     let definition = method(vec![
         variable("a", VariableRole::Input, None),
         variable("b", VariableRole::Input, None),
@@ -196,7 +196,7 @@ fn la_division_por_cero_es_un_error_no_un_valor() {
 }
 
 #[test]
-fn un_dato_ausente_no_se_convierte_en_cero() {
+fn missing_data_does_not_become_zero() {
     let mut definition = method(vec![
         variable("a", VariableRole::Input, None),
         variable("b", VariableRole::Input, None),
@@ -225,7 +225,7 @@ fn un_dato_ausente_no_se_convierte_en_cero() {
 }
 
 #[test]
-fn exige_las_entradas_obligatorias() {
+fn requires_mandatory_inputs() {
     let definition = method(vec![
         variable("a", VariableRole::Input, None),
         variable("r", VariableRole::Result, Some("a * 2")),
@@ -249,7 +249,7 @@ fn exige_las_entradas_obligatorias() {
 }
 
 #[test]
-fn rechaza_referencias_no_resueltas_y_funciones_no_autorizadas() {
+fn rejects_unresolved_references_and_unauthorized_functions() {
     let definition = method(vec![
         variable("a", VariableRole::Input, None),
         variable("r", VariableRole::Result, Some("inexistente + sistema(a)")),
@@ -269,7 +269,7 @@ fn rechaza_referencias_no_resueltas_y_funciones_no_autorizadas() {
 }
 
 #[test]
-fn rechaza_identificadores_con_forma_de_celda_de_excel() {
+fn rejects_excel_cell_shaped_identifiers() {
     let definition = method(vec![variable("B23", VariableRole::Input, None)]);
     let errors = CompiledMethod::compile(&definition, &TestRegistry).expect_err("debe fallar");
     assert!(
@@ -280,7 +280,7 @@ fn rechaza_identificadores_con_forma_de_celda_de_excel() {
 }
 
 #[test]
-fn rechaza_dependencias_circulares() {
+fn rejects_circular_dependencies() {
     let definition = method(vec![
         variable("a", VariableRole::Intermediate, Some("b + 1")),
         variable("b", VariableRole::Intermediate, Some("a + 1")),
@@ -294,7 +294,7 @@ fn rechaza_dependencias_circulares() {
 }
 
 #[test]
-fn valida_la_aridad_de_las_funciones() {
+fn validates_function_arity() {
     let definition = method(vec![
         variable("a", VariableRole::Input, None),
         variable("r", VariableRole::Result, Some("maximo(a)")),
@@ -308,7 +308,7 @@ fn valida_la_aridad_de_las_funciones() {
 }
 
 #[test]
-fn la_ejecucion_es_reproducible() {
+fn execution_is_reproducible() {
     let definition = method(vec![
         variable("a", VariableRole::Input, None),
         variable("b", VariableRole::Input, None),
@@ -343,7 +343,7 @@ fn la_ejecucion_es_reproducible() {
 }
 
 #[test]
-fn aplica_los_limites_de_ejecucion() {
+fn enforces_execution_limits() {
     let definition = method(vec![
         variable("a", VariableRole::Input, None),
         variable("r", VariableRole::Result, Some("a + a + a + a + a")),

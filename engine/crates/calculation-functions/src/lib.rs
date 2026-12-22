@@ -446,7 +446,7 @@ mod tests {
     }
 
     #[test]
-    fn estadisticas_basicas() {
+    fn basic_statistics() {
         assert_eq!(
             call("promedio", &numbers(&[1.0, 2.0, 3.0])),
             Ok(Value::Number(2.0))
@@ -470,21 +470,24 @@ mod tests {
     }
 
     #[test]
-    fn desviacion_estandar_muestral_y_poblacional() {
-        let serie = numbers(&[2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]);
+    fn sample_and_population_standard_deviation() {
+        let series = numbers(&[2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]);
         // Poblacional: sigma = 2 exacto para esta serie clasica.
-        assert_eq!(call("desv_est_poblacional", &serie), Ok(Value::Number(2.0)));
-        let muestral = call("desv_est_muestral", &serie).and_then(|v| {
+        assert_eq!(
+            call("desv_est_poblacional", &series),
+            Ok(Value::Number(2.0))
+        );
+        let sample_value = call("desv_est_muestral", &series).and_then(|v| {
             v.as_number().ok_or(EvaluationError::ExecutionLimit {
                 detail: String::new(),
             })
         });
         let expected = (32.0f64 / 7.0).sqrt();
-        assert!(muestral.is_ok_and(|m| (m - expected).abs() < 1e-12));
+        assert!(sample_value.is_ok_and(|m| (m - expected).abs() < 1e-12));
     }
 
     #[test]
-    fn la_desviacion_muestral_exige_al_menos_dos_valores() {
+    fn sample_deviation_requires_at_least_two_values() {
         assert!(matches!(
             call("desv_est_muestral", &numbers(&[1.0])),
             Err(EvaluationError::DomainError { .. })
@@ -492,17 +495,17 @@ mod tests {
     }
 
     #[test]
-    fn acepta_series_y_omite_los_huecos_sin_contarlos_como_cero() {
-        let serie = Value::Array(vec![Value::Number(2.0), Value::Missing, Value::Number(4.0)]);
+    fn accepts_series_and_skips_gaps_without_counting_them_as_zero() {
+        let series = Value::Array(vec![Value::Number(2.0), Value::Missing, Value::Number(4.0)]);
         assert_eq!(
-            call("promedio", std::slice::from_ref(&serie)),
+            call("promedio", std::slice::from_ref(&series)),
             Ok(Value::Number(3.0))
         );
-        assert_eq!(call("cuenta", &[serie]), Ok(Value::Number(2.0)));
+        assert_eq!(call("cuenta", &[series]), Ok(Value::Number(2.0)));
     }
 
     #[test]
-    fn los_dominios_invalidos_producen_error() {
+    fn invalid_domains_produce_an_error() {
         assert!(matches!(
             call("raiz", &numbers(&[-1.0])),
             Err(EvaluationError::DomainError { .. })
@@ -518,7 +521,7 @@ mod tests {
     }
 
     #[test]
-    fn los_modos_de_redondeo_son_explicitos() {
+    fn rounding_modes_are_explicit() {
         assert_eq!(
             call("redondear", &numbers(&[2.5, 0.0])),
             Ok(Value::Number(3.0))
@@ -534,7 +537,7 @@ mod tests {
     }
 
     #[test]
-    fn convierte_unidades_compatibles_y_rechaza_las_incompatibles() {
+    fn converts_compatible_units_and_rejects_incompatible_ones() {
         let args = vec![
             Value::Number(1500.0),
             Value::Text("g".into()),
@@ -554,7 +557,7 @@ mod tests {
     }
 
     #[test]
-    fn los_valores_ausentes_se_propagan() {
+    fn absent_values_propagate() {
         assert_eq!(call("abs", &[Value::Missing]), Ok(Value::Missing));
         assert_eq!(
             call("promedio", &[Value::NotApplicable]),
@@ -573,7 +576,7 @@ mod tests {
     proptest! {
         /// El promedio siempre queda entre el minimo y el maximo de la serie.
         #[test]
-        fn el_promedio_esta_acotado(values in proptest::collection::vec(-1e9f64..1e9, 1..32)) {
+        fn the_mean_is_bounded(values in proptest::collection::vec(-1e9f64..1e9, 1..32)) {
             let args = numbers(&values);
             let mean = call("promedio", &args).ok().and_then(|v| v.as_number());
             let min = values.iter().copied().fold(f64::INFINITY, f64::min);
@@ -583,7 +586,7 @@ mod tests {
 
         /// Ninguna llamada del catalogo debe entrar en panico.
         #[test]
-        fn el_catalogo_no_entra_en_panico(value in -1e12f64..1e12) {
+        fn the_catalog_never_panics(value in -1e12f64..1e12) {
             for signature in StandardFunctions.catalog() {
                 let args = vec![Value::Number(value); signature.min_args];
                 let _ = StandardFunctions.call(signature.name, &args, "prueba");

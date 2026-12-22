@@ -37,6 +37,12 @@ sin autorización.
   la salida real.
 - No hacer commits, push ni despliegues sin autorización explícita.
 
+## Convención de idioma
+
+**Código en inglés, comentarios en español.** Identificadores, nombres de
+prueba y nombres de archivo en inglés. Comentarios, mensajes de error, textos
+de interfaz y documentación en español: son producto, los lee un metrólogo.
+
 ## Comandos de verificación
 
 ```bash
