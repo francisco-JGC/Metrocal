@@ -1,0 +1,111 @@
+{
+  "$schemaRef": "https://metrocal.local/schemas/evaluate-response.schema.json",
+  "results": {
+    "error_indicacion": {
+      "kind": "number",
+      "value": 0.20000000000000284
+    }
+  },
+  "intermediate_values": {
+    "lectura": {
+      "kind": "number",
+      "value": 100.2
+    },
+    "patron": {
+      "kind": "number",
+      "value": 100.0
+    },
+    "error_indicacion": {
+      "kind": "number",
+      "value": 0.20000000000000284
+    }
+  },
+  "warnings": [],
+  "trace": {
+    "method_code": "EJEMPLO-01",
+    "method_version_id": "v1",
+    "engine_version": "0.1.0",
+    "functions_version": "funciones-v1",
+    "entries": [
+      {
+        "sequence": 0,
+        "operation_id": "0000-lectura",
+        "variable": "lectura",
+        "role": "input",
+        "expression": null,
+        "substituted": null,
+        "inputs": [],
+        "raw_value": {
+          "kind": "number",
+          "value": 100.2
+        },
+        "formatted_value": {
+          "kind": "number",
+          "value": 100.2
+        },
+        "unit": "g",
+        "policy_id": "binary64-sin-redondeo-intermedio-v1"
+      },
+      {
+        "sequence": 1,
+        "operation_id": "0001-patron",
+        "variable": "patron",
+        "role": "input",
+        "expression": null,
+        "substituted": null,
+        "inputs": [],
+        "raw_value": {
+          "kind": "number",
+          "value": 100.0
+        },
+        "formatted_value": {
+          "kind": "number",
+          "value": 100.0
+        },
+        "unit": "g",
+        "policy_id": "binary64-sin-redondeo-intermedio-v1"
+      },
+      {
+        "sequence": 2,
+        "operation_id": "0002-error_indicacion",
+        "variable": "error_indicacion",
+        "role": "result",
+        "expression": "lectura - patron",
+        "substituted": "100.2 - 100",
+        "inputs": [
+          {
+            "variable": "lectura",
+            "value": {
+              "kind": "number",
+              "value": 100.2
+            }
+          },
+          {
+            "variable": "patron",
+            "value": {
+              "kind": "number",
+              "value": 100.0
+            }
+          }
+        ],
+        "raw_value": {
+          "kind": "number",
+          "value": 0.20000000000000284
+        },
+        "formatted_value": {
+          "kind": "number",
+          "value": 0.20000000000000284
+        },
+        "unit": "g",
+        "policy_id": "binary64-sin-redondeo-intermedio-v1"
+      }
+    ],
+    "warnings": []
+  },
+  "evaluated_nodes": 3,
+  "versions": {
+    "engine": "0.1.0",
+    "core": "0.1.0",
+    "functions": "funciones-v1"
+  }
+}

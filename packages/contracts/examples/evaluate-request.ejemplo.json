@@ -1,0 +1,47 @@
+{
+  "$schemaRef": "https://metrocal.local/schemas/evaluate-request.schema.json",
+  "method": {
+    "method_code": "EJEMPLO-01",
+    "version_id": "v1",
+    "policy": {
+      "id": "binary64-sin-redondeo-intermedio-v1",
+      "arithmetic": "binary64",
+      "intermediate_rounding": "none",
+      "output_rounding": "none"
+    },
+    "variables": [
+      {
+        "name": "lectura",
+        "role": "input",
+        "data_type": "number",
+        "unit": "g",
+        "description": "Indicación del instrumento bajo calibración.",
+        "provenance": {
+          "sheet": "Mediciones",
+          "cell": "C12",
+          "note": "Solo evidencia de procedencia."
+        }
+      },
+      {
+        "name": "patron",
+        "role": "input",
+        "data_type": "number",
+        "unit": "g",
+        "description": "Valor convencional del patrón utilizado."
+      },
+      {
+        "name": "error_indicacion",
+        "role": "result",
+        "data_type": "number",
+        "unit": "g",
+        "formula": "lectura - patron",
+        "description": "Error de indicación. Ejemplo genérico, no corresponde a ningún método aprobado."
+      }
+    ]
+  },
+  "inputs": {
+    "lectura": { "kind": "number", "value": 100.2 },
+    "patron": { "kind": "number", "value": 100.0 }
+  },
+  "correlation_id": "ejemplo-0001"
+}

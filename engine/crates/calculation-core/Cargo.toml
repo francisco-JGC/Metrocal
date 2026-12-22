@@ -1,0 +1,26 @@
+[package]
+name = "calculation-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+calculation-dsl = { workspace = true }
+calculation-units = { workspace = true }
+indexmap = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+proptest = { workspace = true }
+serde_json = { workspace = true }
+
+[[bench]]
+name = "evaluacion"
+harness = false
+
+[lints]
+workspace = true

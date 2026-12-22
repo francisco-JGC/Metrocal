@@ -1,0 +1,2 @@
+# Umbral conservador: la complejidad del evaluador debe mantenerse acotada.
+cognitive-complexity-threshold = 25

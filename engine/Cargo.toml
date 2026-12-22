@@ -1,0 +1,68 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/calculation-core",
+    "crates/calculation-dsl",
+    "crates/calculation-functions",
+    "crates/calculation-units",
+    "crates/calculation-trace",
+    "crates/calculation-service",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "UNLICENSED"
+publish = false
+authors = ["Metrocal"]
+
+[workspace.dependencies]
+# Nucleo matematico: sin frameworks de infraestructura.
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+indexmap = { version = "2.7", features = ["serde"] }
+
+# Solo para la capa de servicio.
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "io-util", "time"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["trace", "limit", "timeout"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# Pruebas y benchmarks.
+proptest = "1.6"
+criterion = { version = "0.5", features = ["html_reports"] }
+
+# Crates internos.
+calculation-core = { path = "crates/calculation-core" }
+calculation-dsl = { path = "crates/calculation-dsl" }
+calculation-functions = { path = "crates/calculation-functions" }
+calculation-units = { path = "crates/calculation-units" }
+calculation-trace = { path = "crates/calculation-trace" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+# El motor no debe entrar en panico ante datos de entrada.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "warn"
+float_cmp = "warn"
+todo = "deny"
+unimplemented = "deny"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+# El motor nunca debe abortar el proceso: los errores se devuelven como datos.
+panic = "unwind"
+
+[profile.bench]
+debug = true

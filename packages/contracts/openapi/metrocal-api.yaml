@@ -1,0 +1,130 @@
+openapi: 3.1.0
+info:
+  title: API pública de Metrocal
+  version: 0.1.0
+  description: |
+    API empresarial de la plataforma de gestión metrológica.
+
+    Estado: **fase 0**. Solo están publicadas las sondas de salud. Los módulos
+    de negocio (clientes, instrumentos, órdenes de trabajo, métodos,
+    calibraciones, certificados) se incorporarán en las fases aprobadas y se
+    documentarán aquí antes de implementarse.
+
+    Autenticación: cookie de sesión `HttpOnly`, `Secure` y `SameSite`, emitida
+    por el backend. El frontend nunca lee el token. Las mutaciones exigen
+    cabecera anti-CSRF y aceptan `Idempotency-Key`.
+  license:
+    name: Propietario — uso interno de Metrocal
+servers:
+  - url: http://localhost:8080
+    description: Desarrollo local
+tags:
+  - name: Salud
+    description: Sondas de vida y disponibilidad consumidas por el orquestador.
+
+paths:
+  /healthz:
+    get:
+      tags: [Salud]
+      summary: Sonda de vida
+      description: |
+        Indica que el proceso responde. No consulta dependencias: un fallo de
+        PostgreSQL o del motor no debe provocar el reinicio del contenedor.
+      security: []
+      responses:
+        '200':
+          description: El proceso responde.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthReport' }
+
+  /readyz:
+    get:
+      tags: [Salud]
+      summary: Sonda de disponibilidad
+      description: |
+        Verifica en paralelo PostgreSQL y el motor de cálculo. Devuelve 503 si
+        una dependencia crítica está caída.
+      security: []
+      responses:
+        '200':
+          description: Todas las dependencias críticas operan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthReport' }
+              examples:
+                operativo:
+                  value:
+                    status: ok
+                    service: metrocal-api
+                    version: 0.1.0
+                    checks:
+                      postgres: { status: ok, latency_ms: 1.8 }
+                      engine: { status: ok, detail: 'motor 0.1.0', latency_ms: 3.4 }
+        '503':
+          description: Una dependencia crítica no está disponible.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthReport' }
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: metrocal_session
+      description: Cookie de sesión HttpOnly emitida por el backend.
+
+  schemas:
+    ComponentStatus:
+      type: string
+      enum: [ok, degraded, down]
+
+    ComponentCheck:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: '#/components/schemas/ComponentStatus' }
+        detail: { type: string }
+        latency_ms: { type: number, minimum: 0 }
+
+    HealthReport:
+      type: object
+      required: [status, service, version, checks]
+      properties:
+        status: { $ref: '#/components/schemas/ComponentStatus' }
+        service: { type: string }
+        version: { type: string }
+        checks:
+          type: object
+          additionalProperties: { $ref: '#/components/schemas/ComponentCheck' }
+
+    ProblemDetails:
+      type: object
+      required: [type, title, status]
+      description: Error normalizado según RFC 9457.
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        correlation_id: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }
+
+  responses:
+    DemasiadasSolicitudes:
+      description: Se excedió el límite de solicitudes.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+
+security:
+  - sessionCookie: []

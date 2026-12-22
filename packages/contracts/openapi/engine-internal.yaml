@@ -1,0 +1,197 @@
+openapi: 3.1.0
+info:
+  title: Interfaz interna del motor de cálculo
+  version: 0.1.0
+  description: |
+    Interfaz **interna** entre la API de Go y el motor de cálculo en Rust.
+
+    No se publica en Internet: el motor escucha únicamente en la red interna de
+    Docker y exige un token compartido (`Authorization: Bearer`) en todas las
+    rutas de negocio. Las sondas quedan exentas para el orquestador.
+
+    El motor no accede a la base de datos empresarial: recibe la definición
+    completa del método y las entradas en cada solicitud, lo que permite
+    reproducir una ejecución histórica con los mismos datos.
+servers:
+  - url: http://engine:9090
+    description: Red interna de Docker Compose
+tags:
+  - name: Salud
+  - name: Catálogo
+  - name: Métodos
+  - name: Cálculos
+
+paths:
+  /healthz:
+    get:
+      tags: [Salud]
+      summary: Sonda de vida del motor
+      security: []
+      responses:
+        '200':
+          description: El motor responde.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EngineHealth' }
+
+  /readyz:
+    get:
+      tags: [Salud]
+      summary: Sonda de disponibilidad del motor
+      security: []
+      responses:
+        '200':
+          description: El catálogo de funciones está cargado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EngineHealth' }
+        '503':
+          description: El motor no puede atender cálculos.
+
+  /v1/catalog/functions:
+    get:
+      tags: [Catálogo]
+      summary: Catálogo de funciones autorizadas
+      description: Alimenta el autocompletado del editor de fórmulas.
+      responses:
+        '200':
+          description: Catálogo vigente.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/FunctionDescription' }
+        '401':
+          $ref: '#/components/responses/NoAutorizado'
+
+  /v1/methods/validate:
+    post:
+      tags: [Métodos]
+      summary: Valida una definición de método sin ejecutarla
+      description: |
+        Devuelve **todos** los errores encontrados, no solo el primero. Una
+        definición inválida no puede publicarse.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [method]
+              properties:
+                method:
+                  $ref: 'https://metrocal.local/schemas/method-definition.schema.json'
+      responses:
+        '200':
+          description: Resultado de la validación.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidateResponse' }
+        '401':
+          $ref: '#/components/responses/NoAutorizado'
+
+  /v1/calculations/evaluate:
+    post:
+      tags: [Cálculos]
+      summary: Compila y ejecuta un método
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'https://metrocal.local/schemas/evaluate-request.schema.json'
+      responses:
+        '200':
+          description: Ejecución correcta, con traza completa.
+          content:
+            application/json:
+              schema:
+                $ref: 'https://metrocal.local/schemas/evaluate-response.schema.json'
+        '401':
+          $ref: '#/components/responses/NoAutorizado'
+        '422':
+          description: |
+            Definición inválida o error de cálculo. Un error nunca se devuelve
+            como resultado numérico.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EngineProblem' }
+
+components:
+  securitySchemes:
+    internalToken:
+      type: http
+      scheme: bearer
+      description: Token compartido `ENGINE_INTERNAL_TOKEN`, mínimo 32 caracteres.
+
+  schemas:
+    EngineVersions:
+      type: object
+      required: [engine, core, functions]
+      properties:
+        engine: { type: string }
+        core: { type: string }
+        functions: { type: string }
+
+    EngineHealth:
+      type: object
+      required: [status, service, versions]
+      properties:
+        status: { type: string, enum: [ok] }
+        service: { type: string }
+        versions: { $ref: '#/components/schemas/EngineVersions' }
+
+    FunctionDescription:
+      type: object
+      required: [name, min_args, description]
+      properties:
+        name: { type: string }
+        min_args: { type: integer, minimum: 0 }
+        max_args: { type: [integer, 'null'] }
+        description: { type: string }
+
+    ValidateResponse:
+      type: object
+      required: [valid, errors, execution_order, required_inputs, versions]
+      properties:
+        valid: { type: boolean }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [code]
+            properties:
+              code: { type: string }
+        execution_order:
+          type: array
+          items: { type: string }
+          description: Orden topológico determinista de ejecución.
+        required_inputs:
+          type: array
+          items: { type: string }
+        versions: { $ref: '#/components/schemas/EngineVersions' }
+
+    EngineProblem:
+      type: object
+      required: [type, title, status, detail]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        correlation_id: { type: string }
+        definition_errors:
+          type: array
+          items: { type: object }
+        evaluation_error:
+          type: object
+
+  responses:
+    NoAutorizado:
+      description: Falta el token interno o es incorrecto.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/EngineProblem' }
+
+security:
+  - internalToken: []

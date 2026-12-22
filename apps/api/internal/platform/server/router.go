@@ -1,0 +1,61 @@
+// Package server compone los modulos en un unico enrutador HTTP.
+//
+// Es el punto donde se inyectan explicitamente las dependencias de cada
+// modulo. No contiene logica de negocio.
+package server
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	healthhttp "github.com/metrocal/platform/apps/api/internal/modules/health/adapter/httpadapter"
+	healthapp "github.com/metrocal/platform/apps/api/internal/modules/health/app"
+	"github.com/metrocal/platform/apps/api/internal/platform/config"
+	"github.com/metrocal/platform/apps/api/internal/platform/engine"
+	"github.com/metrocal/platform/apps/api/internal/platform/httpx"
+	"github.com/metrocal/platform/apps/api/internal/platform/postgres"
+)
+
+// Dependencies agrupa los recursos compartidos del proceso.
+type Dependencies struct {
+	Config  config.Config
+	Logger  *slog.Logger
+	Pool    *pgxpool.Pool
+	Engine  *engine.Client
+	Version string
+}
+
+// NewRouter compone el enrutador completo de la API publica.
+func NewRouter(deps Dependencies) http.Handler {
+	limiter := httpx.NewRateLimiter(deps.Config.HTTP.RateLimitRPS, deps.Config.HTTP.RateLimitBurst)
+
+	r := chi.NewRouter()
+	r.Use(middleware.Recoverer)
+	r.Use(httpx.WithCorrelationID)
+	r.Use(httpx.SecurityHeaders)
+	r.Use(httpx.CORS(deps.Config.HTTP.AllowedOrigins))
+	r.Use(httpx.RequestLogger(deps.Logger))
+	r.Use(limiter.Middleware)
+
+	healthService := healthapp.NewService(
+		"metrocal-api",
+		deps.Version,
+		postgres.NewProbe(deps.Pool),
+		engine.NewProbe(deps.Engine),
+	)
+	healthhttp.NewHandler(healthService).Routes(r)
+
+	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
+		httpx.WriteProblem(w, req, http.StatusNotFound, "no_encontrado", "la ruta solicitada no existe")
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, req *http.Request) {
+		httpx.WriteProblem(w, req, http.StatusMethodNotAllowed, "metodo_no_permitido",
+			"el metodo HTTP no esta permitido para esta ruta")
+	})
+
+	return r
+}

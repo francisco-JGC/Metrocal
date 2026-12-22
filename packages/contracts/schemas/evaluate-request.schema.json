@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metrocal.local/schemas/evaluate-request.schema.json",
+  "title": "Solicitud de ejecucion al motor de calculo",
+  "description": "Contrato explicito API de Go -> motor Rust. El motor no consulta la base de datos: todo lo que necesita viaja en esta solicitud.",
+  "type": "object",
+  "required": ["method", "inputs"],
+  "additionalProperties": false,
+  "properties": {
+    "method": { "$ref": "https://metrocal.local/schemas/method-definition.schema.json" },
+    "inputs": {
+      "type": "object",
+      "description": "Valores de entrada por identificador de variable.",
+      "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" },
+      "additionalProperties": { "$ref": "https://metrocal.local/schemas/value.schema.json" }
+    },
+    "correlation_id": {
+      "type": ["string", "null"],
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    }
+  }
+}

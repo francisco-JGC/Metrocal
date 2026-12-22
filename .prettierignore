@@ -1,0 +1,12 @@
+node_modules
+dist
+coverage
+target
+.venv
+**/*.gen.ts
+apps/api/internal/**/db/*.go
+playwright-report
+test-results
+docs/**/*.md
+*.md
+infrastructure/nginx/*.inc

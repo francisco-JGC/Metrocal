@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metrocal.local/schemas/method-definition.schema.json",
+  "title": "Definicion versionada de un metodo de calibracion",
+  "description": "Un metodo se describe con datos, no con codigo. El motor no contiene logica especifica de ningun metodo.",
+  "type": "object",
+  "required": ["method_code", "version_id", "variables"],
+  "additionalProperties": false,
+  "properties": {
+    "method_code": {
+      "type": "string",
+      "pattern": "^[A-Z0-9][A-Z0-9-]{2,31}$",
+      "examples": ["NI-MCIT-B-01"]
+    },
+    "version_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Identificador inmutable de la version. Una version aprobada no se modifica."
+    },
+    "policy": { "$ref": "https://metrocal.local/schemas/numeric-policy.schema.json" },
+    "variables": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5000,
+      "items": { "$ref": "#/$defs/variable" }
+    }
+  },
+  "$defs": {
+    "variable": {
+      "type": "object",
+      "required": ["name", "role", "data_type"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+          "description": "Identificador semantico. Las referencias de hoja de calculo (A1, B23) no son admisibles y se rechazan al compilar."
+        },
+        "role": { "enum": ["input", "constant", "intermediate", "result"] },
+        "data_type": { "enum": ["number", "text", "boolean", "number_array"] },
+        "unit": {
+          "type": ["string", "null"],
+          "description": "Simbolo del catalogo autorizado de unidades."
+        },
+        "formula": {
+          "type": ["string", "null"],
+          "maxLength": 8192,
+          "description": "Expresion del DSL. Obligatoria para variables derivadas, prohibida para entradas y constantes."
+        },
+        "constant_value": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "https://metrocal.local/schemas/value.schema.json" }
+          ]
+        },
+        "required": { "type": "boolean", "default": true },
+        "policy": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "https://metrocal.local/schemas/numeric-policy.schema.json" }
+          ]
+        },
+        "provenance": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["sheet", "cell"],
+              "additionalProperties": false,
+              "description": "Evidencia documental de la ingenieria inversa. El motor nunca resuelve formulas a traves de estos campos.",
+              "properties": {
+                "sheet": { "type": "string", "maxLength": 255 },
+                "cell": { "type": "string", "maxLength": 32 },
+                "note": { "type": ["string", "null"], "maxLength": 2048 }
+              }
+            }
+          ]
+        },
+        "description": { "type": ["string", "null"], "maxLength": 2048 }
+      }
+    }
+  }
+}

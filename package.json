@@ -1,0 +1,28 @@
+{
+  "name": "metrocal",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Plataforma empresarial de gestion metrologica de Metrocal (monorepositorio).",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "workspaces": [
+    "apps/web",
+    "packages/*",
+    "tests/e2e"
+  ],
+  "scripts": {
+    "web:dev": "npm run dev --workspace=@metrocal/web",
+    "web:build": "npm run build --workspace=@metrocal/web",
+    "web:test": "npm run test --workspace=@metrocal/web",
+    "web:lint": "npm run lint --workspace=@metrocal/web",
+    "contracts:validate": "npm run validate --workspace=@metrocal/contracts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2",
+    "prettier-plugin-tailwindcss": "^0.6.14"
+  }
+}

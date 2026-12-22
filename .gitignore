@@ -1,0 +1,74 @@
+# ---- Sistema operativo ----
+.DS_Store
+Thumbs.db
+
+# ---- Editores ----
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.shared.json
+*.swp
+
+# ---- Node / Frontend ----
+node_modules/
+dist/
+dist-ssr/
+.vite/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+.playwright/
+*.tsbuildinfo
+
+# ---- Go ----
+/apps/api/bin/
+/apps/api/tmp/
+*.test
+*.out
+
+# ---- Rust ----
+target/
+**/*.rs.bk
+perf.data*
+flamegraph.svg
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# ---- Secretos y entorno ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+!**/testdata/**/*.key
+secrets/
+
+# ---- Datos confidenciales de Metrocal ----
+# NUNCA versionar archivos originales de clientes ni Excel de produccion.
+tools/reverse-engineering/data/raw/**
+!tools/reverse-engineering/data/raw/.gitkeep
+tools/reverse-engineering/data/output/**
+!tools/reverse-engineering/data/output/.gitkeep
+*.xlsx
+*.xlsm
+*.xls
+metrocal_piloto_confidencial*
+!tools/reverse-engineering/tests/fixtures/*.xlsx
+
+# ---- Infraestructura / datos locales ----
+.docker-data/
+pgdata/
+minio-data/
+*.log
+
+# TanStack Router (generado)
+.tanstack/

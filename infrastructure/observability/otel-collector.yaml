@@ -1,0 +1,55 @@
+# Recolector de telemetria para desarrollo local.
+#
+# Politica: la telemetria NO debe contener informacion sensible. Los atributos
+# que puedan transportar datos personales o secretos se eliminan aqui, no se
+# confia unicamente en la disciplina de cada servicio.
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+    timeout: 5s
+    send_batch_size: 512
+
+  memory_limiter:
+    check_interval: 2s
+    limit_percentage: 75
+    spike_limit_percentage: 15
+
+  # Eliminacion defensiva de atributos sensibles.
+  attributes/depurar:
+    actions:
+      - key: http.request.header.authorization
+        action: delete
+      - key: http.request.header.cookie
+        action: delete
+      - key: http.response.header.set-cookie
+        action: delete
+      - key: db.statement.parameters
+        action: delete
+      - key: user.email
+        action: delete
+
+exporters:
+  debug:
+    verbosity: normal
+
+service:
+  telemetry:
+    logs:
+      level: info
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/depurar, batch]
+      exporters: [debug]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [debug]

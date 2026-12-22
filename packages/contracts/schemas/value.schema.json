@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metrocal.local/schemas/value.schema.json",
+  "title": "Valor del motor de calculo",
+  "description": "Valor etiquetado. El motor distingue explicitamente cero, ausente y no aplicable; un error matematico nunca se representa como valor.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["kind", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "number" },
+        "value": {
+          "type": "number",
+          "description": "Numero finito en IEEE 754 binary64. NaN e infinito no son representables."
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["kind", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "text" },
+        "value": { "type": "string", "maxLength": 4096 }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["kind", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "boolean" },
+        "value": { "type": "boolean" }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["kind", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "array" },
+        "value": {
+          "type": "array",
+          "maxItems": 10000,
+          "items": { "$ref": "https://metrocal.local/schemas/value.schema.json" }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": ["missing", "not_applicable"],
+          "description": "`missing`: el dato no fue capturado. `not_applicable`: la operacion no aplica. Ninguno equivale a cero."
+        }
+      }
+    }
+  ]
+}

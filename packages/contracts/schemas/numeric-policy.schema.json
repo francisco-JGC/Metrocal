@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metrocal.local/schemas/numeric-policy.schema.json",
+  "title": "Politica numerica versionada",
+  "description": "Declara de forma explicita la aritmetica y el redondeo. El motor no redondea nada que esta politica no declare.",
+  "type": "object",
+  "required": ["id"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{2,63}$",
+      "description": "Identificador estable de la politica, registrado en cada ejecucion."
+    },
+    "arithmetic": {
+      "enum": ["binary64"],
+      "default": "binary64"
+    },
+    "intermediate_rounding": {
+      "$ref": "#/$defs/rounding_mode",
+      "default": "none",
+      "description": "Redondeo de resultados intermedios. Por omision no se aplica ninguno."
+    },
+    "output_rounding": {
+      "$ref": "#/$defs/rounding_mode",
+      "default": "none"
+    },
+    "output_precision": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["type", "places"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "decimal_places" },
+            "places": { "type": "integer", "minimum": 0, "maximum": 15 }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "digits"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "significant_digits" },
+            "digits": { "type": "integer", "minimum": 1, "maximum": 17 }
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "rounding_mode": {
+      "enum": ["none", "half_away_from_zero", "half_to_even", "toward_zero"]
+    }
+  }
+}

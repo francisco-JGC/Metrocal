@@ -1,0 +1,52 @@
+{
+  // Extensiones recomendadas para trabajar en Metrocal.
+  // Cursor y VS Code las sugieren al abrir el repositorio; nadie está
+  // obligado a instalarlas.
+  "recommendations": [
+    // --- Motor de cálculo (Rust) ---
+    "rust-lang.rust-analyzer",
+    "tamasfe.even-better-toml",
+    "fill-labs.dependi",
+
+    // --- Backend (Go) ---
+    "golang.go",
+
+    // --- Frontend (React + TypeScript + Tailwind) ---
+    "bradlc.vscode-tailwindcss",
+    "oxc.oxc-vscode",
+    "esbenp.prettier-vscode",
+    "vitest.explorer",
+    "ms-playwright.playwright",
+
+    // --- Ingeniería inversa (Python) ---
+    "ms-python.python",
+    "charliermarsh.ruff",
+    "ms-python.mypy-type-checker",
+
+    // --- Base de datos ---
+    "mtxr.sqltools",
+    "mtxr.sqltools-driver-pg",
+
+    // --- Contratos e infraestructura ---
+    "redhat.vscode-yaml",
+    "42crunch.vscode-openapi",
+    "ms-azuretools.vscode-docker",
+    "ms-vscode.makefile-tools",
+
+    // --- Transversal ---
+    "editorconfig.editorconfig",
+    "streetsidesoftware.code-spell-checker",
+    "streetsidesoftware.code-spell-checker-spanish"
+  ],
+
+  // Extensiones que entran en conflicto con las herramientas del proyecto.
+  "unwantedRecommendations": [
+    // El linting del frontend lo hace oxlint, no ESLint.
+    "dbaeumer.vscode-eslint",
+    // El formato y el orden de imports de Python los hace ruff.
+    "ms-python.black-formatter",
+    "ms-python.isort",
+    // Sustituida hace años por rust-analyzer.
+    "rust-lang.rust"
+  ]
+}

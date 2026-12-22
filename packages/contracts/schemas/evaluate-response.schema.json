@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metrocal.local/schemas/evaluate-response.schema.json",
+  "title": "Respuesta de ejecucion del motor de calculo",
+  "type": "object",
+  "required": [
+    "results",
+    "intermediate_values",
+    "warnings",
+    "trace",
+    "evaluated_nodes",
+    "versions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "results": {
+      "type": "object",
+      "description": "Resultados publicados, ya formateados segun la politica.",
+      "additionalProperties": { "$ref": "https://metrocal.local/schemas/value.schema.json" }
+    },
+    "intermediate_values": {
+      "type": "object",
+      "description": "Todos los valores sin formatear, incluidos los intermedios.",
+      "additionalProperties": { "$ref": "https://metrocal.local/schemas/value.schema.json" }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/warning" }
+    },
+    "trace": { "$ref": "#/$defs/trace" },
+    "evaluated_nodes": { "type": "integer", "minimum": 0 },
+    "versions": { "$ref": "#/$defs/versions" }
+  },
+  "$defs": {
+    "versions": {
+      "type": "object",
+      "required": ["engine", "core", "functions"],
+      "additionalProperties": false,
+      "description": "Versiones que participaron en la ejecucion. Son obligatorias para reproducir un calculo historico.",
+      "properties": {
+        "engine": { "type": "string" },
+        "core": { "type": "string" },
+        "functions": { "type": "string" }
+      }
+    },
+    "warning": {
+      "type": "object",
+      "required": ["code", "context", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "type": "string" },
+        "context": { "type": "string" },
+        "message": { "type": "string" }
+      }
+    },
+    "trace": {
+      "type": "object",
+      "required": [
+        "method_code",
+        "method_version_id",
+        "engine_version",
+        "functions_version",
+        "entries",
+        "warnings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "method_code": { "type": "string" },
+        "method_version_id": { "type": "string" },
+        "engine_version": { "type": "string" },
+        "functions_version": { "type": "string" },
+        "entries": { "type": "array", "items": { "$ref": "#/$defs/trace_entry" } },
+        "warnings": { "type": "array", "items": { "$ref": "#/$defs/warning" } }
+      }
+    },
+    "trace_entry": {
+      "type": "object",
+      "required": [
+        "sequence",
+        "operation_id",
+        "variable",
+        "role",
+        "inputs",
+        "raw_value",
+        "formatted_value",
+        "policy_id"
+      ],
+      "additionalProperties": false,
+      "description": "Un auditor debe poder reconstruir el calculo a partir de estas entradas, sin leer el codigo fuente.",
+      "properties": {
+        "sequence": { "type": "integer", "minimum": 0 },
+        "operation_id": { "type": "string" },
+        "variable": { "type": "string" },
+        "role": { "enum": ["input", "constant", "intermediate", "result"] },
+        "expression": { "type": ["string", "null"] },
+        "substituted": {
+          "type": ["string", "null"],
+          "description": "Formula con los valores sustituidos. Ayuda de lectura; el valor autoritativo es raw_value."
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["variable", "value"],
+            "additionalProperties": false,
+            "properties": {
+              "variable": { "type": "string" },
+              "value": { "$ref": "https://metrocal.local/schemas/value.schema.json" }
+            }
+          }
+        },
+        "raw_value": { "$ref": "https://metrocal.local/schemas/value.schema.json" },
+        "formatted_value": { "$ref": "https://metrocal.local/schemas/value.schema.json" },
+        "unit": { "type": ["string", "null"] },
+        "policy_id": { "type": "string" }
+      }
+    }
+  }
+}
