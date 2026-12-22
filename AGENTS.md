@@ -180,9 +180,13 @@ Si algo falla, se reporta el fallo. No se "arregla" ocultándolo.
   Los mensajes de error y la interfaz van en español porque son **producto**:
   los lee un metrólogo, no un desarrollador.
 
-  Excepción pendiente de decisión: los nombres del catálogo de funciones del
-  DSL (`promedio`, `redondear`, `convertir`) están en español porque los
-  escriben los usuarios al configurar métodos. Ver `AGENTS.md` §6.1.
+  **Excepción decidida:** los nombres del catálogo de funciones del DSL
+  (`promedio`, `redondear`, `desv_est_muestral`, `convertir`, `es_ausente`)
+  van en **español**. No son código: son el vocabulario que un metrólogo
+  escribe al configurar un método. Decisión registrada en
+  [`docs/adr/0012-vocabulario-del-dsl-en-espanol.md`](docs/adr/0012-vocabulario-del-dsl-en-espanol.md).
+  Una función nueva del catálogo se nombra en español; el código que la
+  implementa, en inglés.
 - **Comentarios:** explican *por qué*, no *qué*. Un comentario que repite el
   código sobra.
 - **Errores:** siempre con contexto suficiente para diagnosticar sin depurador.

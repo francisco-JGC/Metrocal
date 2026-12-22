@@ -20,3 +20,4 @@ lo sustituye.
 | [0009](0009-almacenamiento-de-objetos.md) | Almacenamiento de objetos: decisión aplazada | Propuesta |
 | [0010](0010-versiones-de-herramientas-frontend.md) | TypeScript 5.9 y oxlint en el frontend | Aceptada |
 | [0011](0011-ubicacion-de-herramientas-python.md) | Herramientas de Python fuera de `packages/` | Aceptada |
+| [0012](0012-vocabulario-del-dsl-en-espanol.md) | El vocabulario del DSL va en español | Aceptada |

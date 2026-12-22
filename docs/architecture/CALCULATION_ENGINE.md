@@ -101,6 +101,10 @@ Versionado en `calculation-functions` (`CATALOG_VERSION`). Cambiar el
 comportamiento de una función existente obliga a publicar una versión nueva y
 a repetir las pruebas de regresión de los métodos afectados.
 
+Los nombres del catálogo están **en español** de forma deliberada: no son
+código, son el vocabulario que escribe un metrólogo en el editor de fórmulas.
+Ver [ADR 0012](../adr/0012-vocabulario-del-dsl-en-espanol.md).
+
 | Función | Aridad | Nota |
 |---------|--------|------|
 | `abs(x)` | 1 | |
