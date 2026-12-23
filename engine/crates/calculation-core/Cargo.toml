@@ -14,6 +14,7 @@ serde = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+calculation-functions = { workspace = true }
 criterion = { workspace = true }
 proptest = { workspace = true }
 serde_json = { workspace = true }

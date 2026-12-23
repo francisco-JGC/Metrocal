@@ -28,7 +28,7 @@ CREATE TABLE metrocal.audit_event (
     previous_hash   bytea,
     entry_hash      bytea       NOT NULL,
 
-    CONSTRAINT audit_event_action_formato CHECK (action ~ '^[a-z_]+\.[a-z_]+$'),
+    CONSTRAINT audit_event_action_format CHECK (action ~ '^[a-z_]+\.[a-z_]+$'),
     CONSTRAINT audit_event_hash_longitud CHECK (octet_length(entry_hash) = 32)
 );
 

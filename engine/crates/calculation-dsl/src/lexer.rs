@@ -234,8 +234,10 @@ pub fn tokenize(source: &str) -> Result<Vec<Token>, LexError> {
                 "and" => TokenKind::And,
                 "or" => TokenKind::Or,
                 "not" => TokenKind::Not,
-                "true" => TokenKind::Boolean(true),
-                "false" => TokenKind::Boolean(false),
+                // El DSL lo escriben metrologos: los literales logicos
+                // tambien van en espanol. Ver docs/adr/0012.
+                "true" | "verdadero" => TokenKind::Boolean(true),
+                "false" | "falso" => TokenKind::Boolean(false),
                 _ => TokenKind::Identifier(ident),
             }
         } else {

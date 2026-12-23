@@ -74,21 +74,44 @@ resolver**, y una tubería ejecutable rellenar → recalcular → leer resultado
 4. Validar D-0009 (código de higrotermómetro inválido publica `#N/A`) y
    D-0010 (la primera fila de resultados es de unidades).
 
-## Fase 2 — Núcleo matemático y DSL · **BASE IMPLEMENTADA**
+## Fase 2 — MVP funcional · **PARCIAL (vertical completa)**
 
-Lo hecho en la fase 0 cubre el núcleo genérico. Queda, en función de lo que
-revele la fase 1:
+Ejecutada el 23 de diciembre de 2026. El flujo vertical
+`React → Go → Rust → PostgreSQL → React` **funciona de extremo a extremo** con
+cálculo real, traza auditable y PDF preliminar.
 
-- Condicional perezoso `si(...)` con soporte del evaluador.
-- Tablas de referencia: búsqueda exacta, aproximada e interpolación.
-- Reglas de incertidumbre, si requieren primitivas propias.
-- Operaciones sobre series más allá de las agregaciones actuales.
-- Aritmética decimal, si algún método la exige.
-- Extensiones especializadas versionadas.
+### Entregado y verificado
 
-Cada una exige confirmación metrológica antes de implementarse.
+| Etapa | Estado |
+|-------|--------|
+| 1 · Motor Rust | ✅ 28 funciones + 2 formas perezosas (`si`, `si_error`), tablas de referencia como tipo propio, estado provisional |
+| 2 · Persistencia | ✅ 10 tablas, sqlc, 7 garantías verificadas en la base |
+| 3 · Importación de NI-MCIT-B-01 | ⚠️ parcial: traductor Excel→DSL operativo; 8 de 300 fórmulas del alcance traducidas |
+| 4 · Panel de métodos y fórmulas | ✅ editor Monaco con autocompletado, KaTeX y fórmula original |
+| 5 · Constructor de formularios | ❌ el modelo y la API existen; falta la interfaz de configuración |
+| 6 · Captura responsive | ✅ formulario generado desde la configuración, guardado automático |
+| 7 · Integración Go ↔ Rust | ✅ real, sin simulación |
+| 8 · Laboratorio y recálculo | ✅ ejecutar, comparar ejecuciones, histórico inmutable |
+| 9 · Resultados y auditoría | ✅ traza con sustitución de valores, dependencias y versiones |
+| 10 · Certificado y PDF | ⚠️ un perfil, PDF real con Chromium, hash registrado; falta el configurador de bloques |
 
----
+### Lo que NO se hizo
+
+- **Autenticación y roles.** No hay sesiones ni RBAC: cualquiera que alcance la
+  API puede configurar. Es el bloqueo principal antes de usarlo con datos
+  reales.
+- **Constructor visual de formularios** y **visualización React Flow** del grafo.
+- **Configurador de bloques del certificado**; los cinco perfiles no están
+  parametrizados.
+- **Sincronización offline**: la arquitectura está preparada, no implementada.
+
+### Punto exacto desde el que continuar
+
+1. Autenticación, roles y permisos en el backend (bloquea cualquier uso real).
+2. Mapear tablas de referencia y construcciones repetibles, que es lo que
+   desbloquea el 97 % de las fórmulas que hoy no se traducen.
+3. Constructor de formularios y React Flow.
+4. Perfiles de certificado parametrizados.
 
 ## Fase 3 — Validación matemática y equivalencia
 

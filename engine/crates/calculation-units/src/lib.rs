@@ -104,6 +104,17 @@ pub const CATALOG: &[UnitDef] = &[
         factor: 1e3,
         offset: 0.0,
     },
+    // Libra avoirdupois. El factor exacto por definicion internacional es
+    // 0.453 592 37 kg. El metodo piloto usa al menos tres aproximaciones
+    // distintas (453.592, 0.453592, 2.20462) y una truncada (0.0022). Esa
+    // discrepancia esta registrada y **no** se resuelve aqui: ver
+    // docs/metrology/NI-MCIT-B-01/INCONSISTENCIES.md, D-0002.
+    UnitDef {
+        symbol: "lb",
+        dimension: Dimension::Mass,
+        factor: 0.453_592_37,
+        offset: 0.0,
+    },
     // Longitud (base: m)
     UnitDef {
         symbol: "m",
@@ -277,6 +288,15 @@ mod tests {
     fn resolves_units_from_catalog() {
         assert_eq!(unit("kg").dimension(), Dimension::Mass);
         assert!(matches!(Unit::parse("parsecs"), Err(UnitError::Unknown(_))));
+    }
+
+    #[test]
+    fn the_pound_uses_the_exact_international_factor() {
+        // 1 lb = 0.45359237 kg por definicion. El metodo piloto usa
+        // aproximaciones distintas; la discrepancia esta registrada aparte.
+        assert_eq!(unit("lb").convert(1.0, &unit("kg")), Ok(0.453_592_37));
+        let grams = unit("lb").convert(1.0, &unit("g"));
+        assert!(grams.is_ok_and(|g| (g - 453.592_37).abs() < 1e-9));
     }
 
     #[test]

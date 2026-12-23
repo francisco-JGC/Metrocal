@@ -125,6 +125,7 @@ name = "calculation-core"
 version = "0.1.0"
 dependencies = [
  "calculation-dsl",
+ "calculation-functions",
  "calculation-units",
  "criterion",
  "indexmap",

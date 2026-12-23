@@ -12,6 +12,7 @@ export const es = {
   },
   nav: {
     home: 'Inicio',
+    methods: 'Métodos',
     system: 'Estado del sistema',
   },
   status: {

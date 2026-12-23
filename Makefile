@@ -186,6 +186,10 @@ re-lint: ## Linting y tipado de las herramientas de ingeniería inversa
 contracts: ## Valida los JSON Schema, los ejemplos y los documentos OpenAPI
 	npm run contracts:validate
 
+.PHONY: naming
+naming: ## Comprueba la convención de idioma: código en inglés, comentarios en español
+	python3 scripts/check_naming.py
+
 .PHONY: format
 format: ## Aplica formato a todo el repositorio
 	npm run format
@@ -194,7 +198,7 @@ format: ## Aplica formato a todo el repositorio
 	$(PY_RUN) "uv run ruff format ."
 
 .PHONY: lint
-lint: web-lint engine-lint api-lint re-lint contracts ## Linting de todo el repositorio
+lint: naming web-lint engine-lint api-lint re-lint contracts ## Linting de todo el repositorio
 
 .PHONY: test
 test: web-test engine-test api-test re-test ## Pruebas de todo el repositorio

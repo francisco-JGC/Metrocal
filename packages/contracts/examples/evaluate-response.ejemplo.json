@@ -21,6 +21,7 @@
     }
   },
   "warnings": [],
+  "provisional": [],
   "trace": {
     "method_code": "EJEMPLO-01",
     "method_version_id": "v1",

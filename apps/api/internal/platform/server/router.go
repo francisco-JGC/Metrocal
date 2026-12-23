@@ -14,6 +14,10 @@ import (
 
 	healthhttp "github.com/metrocal/platform/apps/api/internal/modules/health/adapter/httpadapter"
 	healthapp "github.com/metrocal/platform/apps/api/internal/modules/health/app"
+	methodsengine "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/engineadapter"
+	methodshttp "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/httpadapter"
+	methodspg "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/postgresadapter"
+	methodsapp "github.com/metrocal/platform/apps/api/internal/modules/methods/app"
 	"github.com/metrocal/platform/apps/api/internal/platform/config"
 	"github.com/metrocal/platform/apps/api/internal/platform/engine"
 	"github.com/metrocal/platform/apps/api/internal/platform/httpx"
@@ -48,6 +52,15 @@ func NewRouter(deps Dependencies) http.Handler {
 		engine.NewProbe(deps.Engine),
 	)
 	healthhttp.NewHandler(healthService).Routes(r)
+
+	// Configuración y ejecución de métodos de calibración.
+	repository := methodspg.NewRepository(deps.Pool)
+	methodsService := methodsapp.NewService(
+		repository,
+		repository,
+		methodsengine.NewAdapter(deps.Engine),
+	)
+	methodshttp.NewHandler(methodsService).Routes(r)
 
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		httpx.WriteProblem(w, req, http.StatusNotFound, "no_encontrado", "la ruta solicitada no existe")

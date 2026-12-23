@@ -180,6 +180,11 @@ Si algo falla, se reporta el fallo. No se "arregla" ocultándolo.
   Los mensajes de error y la interfaz van en español porque son **producto**:
   los lee un metrólogo, no un desarrollador.
 
+  **Esta regla se verifica automáticamente.** `make naming` (incluido en
+  `make lint` y en la integración continua) revisa nombres de archivo,
+  identificadores y nombres de objetos SQL, y falla si encuentra palabras en
+  español. No es una recomendación: es una puerta de calidad.
+
   **Excepción decidida:** los nombres del catálogo de funciones del DSL
   (`promedio`, `redondear`, `desv_est_muestral`, `convertir`, `es_ausente`)
   van en **español**. No son código: son el vocabulario que un metrólogo
@@ -200,6 +205,55 @@ Si algo falla, se reporta el fallo. No se "arregla" ocultándolo.
 - **Python:** `mypy --strict` y `ruff` sin excepciones no justificadas.
 
 ---
+
+### 6.1 Frontend: cómo se organiza el código
+
+**Feature First.** Cada funcionalidad es autónoma y contiene lo suyo:
+
+```
+src/features/<feature>/
+├── api/          contratos, tipos y `queryOptions` de TanStack Query
+├── hooks/        custom hooks: TODA la lógica vive aquí
+└── components/   componentes de presentación
+```
+
+Lo compartido entre funcionalidades vive en `src/components/ui`,
+`src/components/layout`, `src/hooks` y `src/lib`.
+
+**La lógica no vive en los componentes.** Un componente de ruta compone;
+no decide. El patrón es siempre el mismo:
+
+```tsx
+// ❌ lógica dentro del componente
+function LaboratoryPage() {
+  const [values, setValues] = useState({});
+  function run() { /* construir entradas, llamar, comparar… */ }
+  …
+}
+
+// ✅ la lógica en un custom hook; el componente solo dibuja
+function LaboratoryPage() {
+  const laboratory = useLaboratory(versionId);
+  return <InputForm variables={laboratory.inputVariables} … />;
+}
+```
+
+Reglas concretas que se aplican en este repositorio:
+
+| Regla | Motivo |
+|-------|--------|
+| Un custom hook por caso de uso (`useVersionEditor`, `useLaboratory`, `useCaptureSession`) | El componente queda legible y la lógica se prueba sin montar nada |
+| El estado derivado se calcula **durante el render**, no en un efecto | Un `setState` dentro de un efecto provoca renderizados en cascada |
+| Los efectos solo para sincronizar con sistemas externos (KaTeX, Monaco, IndexedDB) | Es para lo único que existen |
+| Referencias estables en las dependencias (`EMPTY_VARIABLES` en lugar de `?? []`) | `?? []` crea un array nuevo cada render e invalida toda memoización |
+| Las conversiones de dominio viven en `api/` (`engine-values.ts`), no en los componentes | La regla «vacío es ausente, nunca cero» debe estar en un solo sitio |
+| Componentes pequeños y de una sola responsabilidad | `MeasurementInput`, `ResultList`, `RunHistory`, `TraceView` |
+| El estado remoto es de TanStack Query y no se duplica en `useState` | Dos fuentes de verdad divergen |
+| Props tipadas y estrechas; nada de `any` | `exactOptionalPropertyTypes` está activo |
+
+**Rutas.** Nombres de archivo y segmentos de URL en inglés
+(`/methods/$code`, `/versions/$id`, `/laboratory/$id`, `/capture/$sessionId`).
+El texto visible va en español.
 
 ## 7. Fases del proyecto
 

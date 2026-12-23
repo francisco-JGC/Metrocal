@@ -10,43 +10,115 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as SistemaRouteImport } from './routes/sistema'
+import { Route as SystemRouteImport } from './routes/system'
+import { Route as CaptureSessionIdRouteImport } from './routes/capture.$sessionId'
+import { Route as LaboratoryIdRouteImport } from './routes/laboratory.$id'
+import { Route as MethodsIndexRouteImport } from './routes/methods.index'
+import { Route as MethodsCodeRouteImport } from './routes/methods.$code'
+import { Route as VersionsIdRouteImport } from './routes/versions.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SistemaRoute = SistemaRouteImport.update({
-  id: '/sistema',
-  path: '/sistema',
+const SystemRoute = SystemRouteImport.update({
+  id: '/system',
+  path: '/system',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CaptureSessionIdRoute = CaptureSessionIdRouteImport.update({
+  id: '/capture/$sessionId',
+  path: '/capture/$sessionId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LaboratoryIdRoute = LaboratoryIdRouteImport.update({
+  id: '/laboratory/$id',
+  path: '/laboratory/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MethodsIndexRoute = MethodsIndexRouteImport.update({
+  id: '/methods/',
+  path: '/methods/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MethodsCodeRoute = MethodsCodeRouteImport.update({
+  id: '/methods/$code',
+  path: '/methods/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VersionsIdRoute = VersionsIdRouteImport.update({
+  id: '/versions/$id',
+  path: '/versions/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/sistema': typeof SistemaRoute
+  '/system': typeof SystemRoute
+  '/capture/$sessionId': typeof CaptureSessionIdRoute
+  '/laboratory/$id': typeof LaboratoryIdRoute
+  '/methods/$code': typeof MethodsCodeRoute
+  '/versions/$id': typeof VersionsIdRoute
+  '/methods/': typeof MethodsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/sistema': typeof SistemaRoute
+  '/system': typeof SystemRoute
+  '/capture/$sessionId': typeof CaptureSessionIdRoute
+  '/laboratory/$id': typeof LaboratoryIdRoute
+  '/methods/$code': typeof MethodsCodeRoute
+  '/versions/$id': typeof VersionsIdRoute
+  '/methods': typeof MethodsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/sistema': typeof SistemaRoute
+  '/system': typeof SystemRoute
+  '/capture/$sessionId': typeof CaptureSessionIdRoute
+  '/laboratory/$id': typeof LaboratoryIdRoute
+  '/methods/$code': typeof MethodsCodeRoute
+  '/versions/$id': typeof VersionsIdRoute
+  '/methods/': typeof MethodsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/sistema'
+  fullPaths:
+    | '/'
+    | '/system'
+    | '/capture/$sessionId'
+    | '/laboratory/$id'
+    | '/methods/$code'
+    | '/versions/$id'
+    | '/methods/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/sistema'
-  id: '__root__' | '/' | '/sistema'
+  to:
+    | '/'
+    | '/system'
+    | '/capture/$sessionId'
+    | '/laboratory/$id'
+    | '/methods/$code'
+    | '/versions/$id'
+    | '/methods'
+  id:
+    | '__root__'
+    | '/'
+    | '/system'
+    | '/capture/$sessionId'
+    | '/laboratory/$id'
+    | '/methods/$code'
+    | '/versions/$id'
+    | '/methods/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  SistemaRoute: typeof SistemaRoute
+  SystemRoute: typeof SystemRoute
+  CaptureSessionIdRoute: typeof CaptureSessionIdRoute
+  LaboratoryIdRoute: typeof LaboratoryIdRoute
+  MethodsCodeRoute: typeof MethodsCodeRoute
+  VersionsIdRoute: typeof VersionsIdRoute
+  MethodsIndexRoute: typeof MethodsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -58,11 +130,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/sistema': {
-      id: '/sistema'
-      path: '/sistema'
-      fullPath: '/sistema'
-      preLoaderRoute: typeof SistemaRouteImport
+    '/system': {
+      id: '/system'
+      path: '/system'
+      fullPath: '/system'
+      preLoaderRoute: typeof SystemRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/capture/$sessionId': {
+      id: '/capture/$sessionId'
+      path: '/capture/$sessionId'
+      fullPath: '/capture/$sessionId'
+      preLoaderRoute: typeof CaptureSessionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/laboratory/$id': {
+      id: '/laboratory/$id'
+      path: '/laboratory/$id'
+      fullPath: '/laboratory/$id'
+      preLoaderRoute: typeof LaboratoryIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/methods/': {
+      id: '/methods/'
+      path: '/methods'
+      fullPath: '/methods/'
+      preLoaderRoute: typeof MethodsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/methods/$code': {
+      id: '/methods/$code'
+      path: '/methods/$code'
+      fullPath: '/methods/$code'
+      preLoaderRoute: typeof MethodsCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/versions/$id': {
+      id: '/versions/$id'
+      path: '/versions/$id'
+      fullPath: '/versions/$id'
+      preLoaderRoute: typeof VersionsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -70,7 +177,12 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  SistemaRoute: SistemaRoute,
+  SystemRoute: SystemRoute,
+  CaptureSessionIdRoute: CaptureSessionIdRoute,
+  LaboratoryIdRoute: LaboratoryIdRoute,
+  MethodsCodeRoute: MethodsCodeRoute,
+  VersionsIdRoute: VersionsIdRoute,
+  MethodsIndexRoute: MethodsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -40,8 +40,15 @@ sin autorización.
 ## Convención de idioma
 
 **Código en inglés, comentarios en español.** Identificadores, nombres de
-prueba y nombres de archivo en inglés. Comentarios, mensajes de error, textos
-de interfaz y documentación en español: son producto, los lee un metrólogo.
+prueba, nombres de archivo y nombres de objetos SQL en inglés. Comentarios,
+mensajes de error, textos de interfaz y documentación en español: son
+producto, los lee un metrólogo.
+
+Se verifica con `make naming`, incluido en `make lint` y en la integración
+continua. **Ejecútelo antes de dar por terminado cualquier cambio.**
+
+**Frontend:** Feature First, la lógica en custom hooks y los componentes solo
+renderizan. Detalle en `AGENTS.md` §6.1.
 
 ## Comandos de verificación
 

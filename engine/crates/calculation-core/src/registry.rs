@@ -5,6 +5,7 @@
 //! funciones en tiempo de ejecucion desde datos del usuario.
 
 use crate::error::EvaluationError;
+use crate::table::TableSet;
 use crate::value::Value;
 
 /// Firma declarada de una funcion del catalogo.
@@ -38,6 +39,27 @@ impl FunctionSignature {
     }
 }
 
+/// Contexto de una llamada a funcion.
+///
+/// Lleva lo que una funcion puede necesitar mas alla de sus argumentos: la
+/// variable en curso, para los mensajes de error, y las tablas de referencia
+/// de la version del metodo, que son datos, no estado global.
+#[derive(Debug, Clone, Copy)]
+pub struct CallContext<'a> {
+    /// Variable que se esta calculando.
+    pub variable: &'a str,
+    /// Tablas de referencia disponibles.
+    pub tables: &'a TableSet,
+}
+
+impl<'a> CallContext<'a> {
+    /// Construye el contexto.
+    #[must_use]
+    pub const fn new(variable: &'a str, tables: &'a TableSet) -> Self {
+        Self { variable, tables }
+    }
+}
+
 /// Catalogo consultable por el validador y el evaluador.
 pub trait FunctionRegistry: Send + Sync {
     /// Devuelve la firma de una funcion, si esta autorizada.
@@ -45,8 +67,14 @@ pub trait FunctionRegistry: Send + Sync {
 
     /// Ejecuta una funcion con los argumentos ya evaluados.
     ///
-    /// `context` identifica la variable en curso y se usa en los errores.
-    fn call(&self, name: &str, args: &[Value], context: &str) -> Result<Value, EvaluationError>;
+    /// Las formas perezosas (`si`, `si_error`) **no** llegan aqui: las
+    /// resuelve el evaluador antes de evaluar los argumentos.
+    fn call(
+        &self,
+        name: &str,
+        args: &[Value],
+        context: &CallContext<'_>,
+    ) -> Result<Value, EvaluationError>;
 
     /// Catalogo completo, para el editor de formulas y la documentacion.
     fn catalog(&self) -> Vec<FunctionSignature>;

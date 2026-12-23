@@ -7,6 +7,7 @@
     "results",
     "intermediate_values",
     "warnings",
+    "provisional",
     "trace",
     "evaluated_nodes",
     "versions"
@@ -16,20 +17,40 @@
     "results": {
       "type": "object",
       "description": "Resultados publicados, ya formateados segun la politica.",
-      "additionalProperties": { "$ref": "https://metrocal.local/schemas/value.schema.json" }
+      "additionalProperties": {
+        "$ref": "https://metrocal.local/schemas/value.schema.json"
+      }
     },
     "intermediate_values": {
       "type": "object",
       "description": "Todos los valores sin formatear, incluidos los intermedios.",
-      "additionalProperties": { "$ref": "https://metrocal.local/schemas/value.schema.json" }
+      "additionalProperties": {
+        "$ref": "https://metrocal.local/schemas/value.schema.json"
+      }
     },
     "warnings": {
       "type": "array",
-      "items": { "$ref": "#/$defs/warning" }
+      "items": {
+        "$ref": "#/$defs/warning"
+      }
     },
-    "trace": { "$ref": "#/$defs/trace" },
-    "evaluated_nodes": { "type": "integer", "minimum": 0 },
-    "versions": { "$ref": "#/$defs/versions" }
+    "trace": {
+      "$ref": "#/$defs/trace"
+    },
+    "evaluated_nodes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "versions": {
+      "$ref": "#/$defs/versions"
+    },
+    "provisional": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Variables cuyo valor depende de una regla pendiente de aprobación metrológica. Sus resultados son provisionales y no pueden sustentar un certificado oficial."
+    }
   },
   "$defs": {
     "versions": {
@@ -38,9 +59,15 @@
       "additionalProperties": false,
       "description": "Versiones que participaron en la ejecucion. Son obligatorias para reproducir un calculo historico.",
       "properties": {
-        "engine": { "type": "string" },
-        "core": { "type": "string" },
-        "functions": { "type": "string" }
+        "engine": {
+          "type": "string"
+        },
+        "core": {
+          "type": "string"
+        },
+        "functions": {
+          "type": "string"
+        }
       }
     },
     "warning": {
@@ -48,9 +75,15 @@
       "required": ["code", "context", "message"],
       "additionalProperties": false,
       "properties": {
-        "code": { "type": "string" },
-        "context": { "type": "string" },
-        "message": { "type": "string" }
+        "code": {
+          "type": "string"
+        },
+        "context": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
       }
     },
     "trace": {
@@ -65,12 +98,30 @@
       ],
       "additionalProperties": false,
       "properties": {
-        "method_code": { "type": "string" },
-        "method_version_id": { "type": "string" },
-        "engine_version": { "type": "string" },
-        "functions_version": { "type": "string" },
-        "entries": { "type": "array", "items": { "$ref": "#/$defs/trace_entry" } },
-        "warnings": { "type": "array", "items": { "$ref": "#/$defs/warning" } }
+        "method_code": {
+          "type": "string"
+        },
+        "method_version_id": {
+          "type": "string"
+        },
+        "engine_version": {
+          "type": "string"
+        },
+        "functions_version": {
+          "type": "string"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/trace_entry"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/warning"
+          }
+        }
       }
     },
     "trace_entry": {
@@ -88,11 +139,22 @@
       "additionalProperties": false,
       "description": "Un auditor debe poder reconstruir el calculo a partir de estas entradas, sin leer el codigo fuente.",
       "properties": {
-        "sequence": { "type": "integer", "minimum": 0 },
-        "operation_id": { "type": "string" },
-        "variable": { "type": "string" },
-        "role": { "enum": ["input", "constant", "intermediate", "result"] },
-        "expression": { "type": ["string", "null"] },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "operation_id": {
+          "type": "string"
+        },
+        "variable": {
+          "type": "string"
+        },
+        "role": {
+          "enum": ["input", "constant", "intermediate", "result"]
+        },
+        "expression": {
+          "type": ["string", "null"]
+        },
         "substituted": {
           "type": ["string", "null"],
           "description": "Formula con los valores sustituidos. Ayuda de lectura; el valor autoritativo es raw_value."
@@ -104,15 +166,27 @@
             "required": ["variable", "value"],
             "additionalProperties": false,
             "properties": {
-              "variable": { "type": "string" },
-              "value": { "$ref": "https://metrocal.local/schemas/value.schema.json" }
+              "variable": {
+                "type": "string"
+              },
+              "value": {
+                "$ref": "https://metrocal.local/schemas/value.schema.json"
+              }
             }
           }
         },
-        "raw_value": { "$ref": "https://metrocal.local/schemas/value.schema.json" },
-        "formatted_value": { "$ref": "https://metrocal.local/schemas/value.schema.json" },
-        "unit": { "type": ["string", "null"] },
-        "policy_id": { "type": "string" }
+        "raw_value": {
+          "$ref": "https://metrocal.local/schemas/value.schema.json"
+        },
+        "formatted_value": {
+          "$ref": "https://metrocal.local/schemas/value.schema.json"
+        },
+        "unit": {
+          "type": ["string", "null"]
+        },
+        "policy_id": {
+          "type": "string"
+        }
       }
     }
   }

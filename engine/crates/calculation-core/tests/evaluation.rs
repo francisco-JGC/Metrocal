@@ -13,6 +13,7 @@ use calculation_core::{
     Precision, RoundingMode, Value, VariableDef, VariableRole, error::DefinitionError,
     error::EvaluationError, evaluate, registry::FunctionRegistry, registry::FunctionSignature,
 };
+use calculation_functions::StandardFunctions;
 use indexmap::IndexMap;
 
 /// Catalogo minimo de prueba: el nucleo no depende de `calculation-functions`.
@@ -30,7 +31,13 @@ impl FunctionRegistry for TestRegistry {
         SIGNATURES.iter().find(|s| s.name == name)
     }
 
-    fn call(&self, name: &str, args: &[Value], context: &str) -> Result<Value, EvaluationError> {
+    fn call(
+        &self,
+        name: &str,
+        args: &[Value],
+        call: &calculation_core::registry::CallContext<'_>,
+    ) -> Result<Value, EvaluationError> {
+        let context = call.variable;
         match (name, args) {
             ("maximo", [Value::Number(a), Value::Number(b)]) => Ok(Value::Number(a.max(*b))),
             _ => Err(EvaluationError::TypeMismatch {
@@ -62,6 +69,8 @@ fn variable(name: &str, role: VariableRole, formula: Option<&str>) -> VariableDe
         policy: None,
         provenance: None,
         description: None,
+        pending_approval: false,
+        technical_id: None,
     }
 }
 
@@ -71,6 +80,7 @@ fn method(variables: Vec<VariableDef>) -> MethodDefinition {
         version_id: "v1".to_owned(),
         policy: NumericPolicy::default(),
         variables,
+        reference_tables: Vec::new(),
     }
 }
 
@@ -362,4 +372,229 @@ fn enforces_execution_limits() {
     .expect_err("debe agotar el presupuesto");
 
     assert!(matches!(error, EvaluationError::ExecutionLimit { .. }));
+}
+
+// ---------------------------------------------------------------------------
+// Formas perezosas y tablas de referencia (fase 2)
+// ---------------------------------------------------------------------------
+
+use calculation_core::table::{ReferenceTable, TableColumn};
+
+fn method_with_tables(
+    variables: Vec<VariableDef>,
+    tables: Vec<ReferenceTable>,
+) -> MethodDefinition {
+    MethodDefinition {
+        method_code: "PRUEBA-01".to_owned(),
+        version_id: "v1".to_owned(),
+        policy: NumericPolicy::default(),
+        variables,
+        reference_tables: tables,
+    }
+}
+
+fn patterns_table() -> ReferenceTable {
+    ReferenceTable {
+        name: "patrones".to_owned(),
+        version_id: "tabla-v1".to_owned(),
+        columns: vec![
+            TableColumn {
+                name: "codigo".into(),
+                unit: None,
+                description: None,
+            },
+            TableColumn {
+                name: "masa".into(),
+                unit: Some("g".into()),
+                description: None,
+            },
+        ],
+        rows: vec![
+            vec![Value::Text("P-1".into()), Value::Number(100.0)],
+            vec![Value::Text("P-2".into()), Value::Number(500.0)],
+        ],
+        provenance: None,
+    }
+}
+
+#[test]
+fn the_conditional_does_not_evaluate_the_branch_it_does_not_take() {
+    // Sin evaluacion perezosa, la division por cero de la rama falsa
+    // abortaria el calculo aunque nunca se tome.
+    let definition = method(vec![
+        variable("a", VariableRole::Input, None),
+        variable("r", VariableRole::Result, Some("si(a > 0, a * 2, a / 0)")),
+    ]);
+    let compiled = compile(&definition);
+    let outcome = evaluate(
+        &compiled,
+        &inputs(&[("a", 5.0)]),
+        &TestRegistry,
+        &mut NullObserver,
+        ExecutionLimits::default(),
+    )
+    .expect("la rama falsa no debe evaluarse");
+
+    assert_eq!(outcome.value("r"), Some(&Value::Number(10.0)));
+}
+
+#[test]
+fn a_conditional_without_a_false_branch_yields_not_applicable() {
+    let definition = method(vec![
+        variable("a", VariableRole::Input, None),
+        variable("r", VariableRole::Result, Some("si(a > 100, a)")),
+    ]);
+    let compiled = compile(&definition);
+    let outcome = evaluate(
+        &compiled,
+        &inputs(&[("a", 5.0)]),
+        &TestRegistry,
+        &mut NullObserver,
+        ExecutionLimits::default(),
+    )
+    .expect("valida");
+
+    // No es cero ni vacio: la operacion no aplica.
+    assert_eq!(outcome.value("r"), Some(&Value::NotApplicable));
+}
+
+#[test]
+fn captured_errors_are_recorded_not_silenced() {
+    let definition = method(vec![
+        variable("a", VariableRole::Input, None),
+        variable("r", VariableRole::Result, Some("si_error(a / 0, -1)")),
+    ]);
+    let compiled = compile(&definition);
+    let outcome = evaluate(
+        &compiled,
+        &inputs(&[("a", 5.0)]),
+        &TestRegistry,
+        &mut NullObserver,
+        ExecutionLimits::default(),
+    )
+    .expect("el error se captura");
+
+    assert_eq!(outcome.value("r"), Some(&Value::Number(-1.0)));
+    // A diferencia de IFERROR en Excel, queda constancia del error.
+    assert!(outcome.warnings.iter().any(|w| w.code == "error_capturado"));
+}
+
+#[test]
+fn a_pending_rule_marks_its_dependents_as_provisional() {
+    let mut definition = method(vec![
+        variable("a", VariableRole::Input, None),
+        variable("intermedio", VariableRole::Intermediate, Some("a * 2")),
+        variable("final", VariableRole::Result, Some("intermedio + 1")),
+    ]);
+    if let Some(v) = definition.variables.get_mut(1) {
+        v.pending_approval = true;
+    }
+    let compiled = compile(&definition);
+    let outcome = evaluate(
+        &compiled,
+        &inputs(&[("a", 3.0)]),
+        &TestRegistry,
+        &mut NullObserver,
+        ExecutionLimits::default(),
+    )
+    .expect("valida");
+
+    // El calculo se hace y se muestra, pero se marca lo que esta contaminado.
+    assert_eq!(outcome.value("final"), Some(&Value::Number(7.0)));
+    assert!(outcome.has_provisional_results());
+    assert!(outcome.provisional.contains("intermedio"));
+    assert!(outcome.provisional.contains("final"));
+    assert!(!outcome.provisional.contains("a"));
+}
+
+#[test]
+fn an_exact_lookup_returns_the_requested_column() {
+    let definition = method_with_tables(
+        vec![
+            VariableDef {
+                name: "codigo".to_owned(),
+                role: VariableRole::Input,
+                data_type: DataType::Text,
+                unit: None,
+                formula: None,
+                constant_value: None,
+                required: true,
+                policy: None,
+                provenance: None,
+                description: None,
+                pending_approval: false,
+                technical_id: None,
+            },
+            variable(
+                "masa",
+                VariableRole::Result,
+                Some("buscar_v(codigo, \"patrones\", 2, verdadero)"),
+            ),
+        ],
+        vec![patterns_table()],
+    );
+    let compiled = match CompiledMethod::compile(&definition, &StandardFunctions) {
+        Ok(c) => c,
+        Err(errors) => panic!("deberia compilar: {errors:?}"),
+    };
+    let data: IndexMap<String, Value> = [("codigo".to_owned(), Value::Text("P-2".into()))]
+        .into_iter()
+        .collect();
+
+    let outcome = evaluate(
+        &compiled,
+        &data,
+        &StandardFunctions,
+        &mut NullObserver,
+        ExecutionLimits::default(),
+    )
+    .expect("valida");
+
+    assert_eq!(outcome.value("masa"), Some(&Value::Number(500.0)));
+}
+
+#[test]
+fn a_key_that_is_not_found_is_not_applicable_not_an_error() {
+    let definition = method_with_tables(
+        vec![
+            VariableDef {
+                name: "codigo".to_owned(),
+                role: VariableRole::Input,
+                data_type: DataType::Text,
+                unit: None,
+                formula: None,
+                constant_value: None,
+                required: true,
+                policy: None,
+                provenance: None,
+                description: None,
+                pending_approval: false,
+                technical_id: None,
+            },
+            variable(
+                "masa",
+                VariableRole::Result,
+                Some("buscar_v(codigo, \"patrones\", 2, verdadero)"),
+            ),
+        ],
+        vec![patterns_table()],
+    );
+    let compiled = match CompiledMethod::compile(&definition, &StandardFunctions) {
+        Ok(c) => c,
+        Err(errors) => panic!("deberia compilar: {errors:?}"),
+    };
+    let data: IndexMap<String, Value> = [("codigo".to_owned(), Value::Text("INEXISTENTE".into()))]
+        .into_iter()
+        .collect();
+
+    let outcome = evaluate(
+        &compiled,
+        &data,
+        &StandardFunctions,
+        &mut NullObserver,
+        ExecutionLimits::default(),
+    )
+    .expect("valida");
+
+    assert_eq!(outcome.value("masa"), Some(&Value::NotApplicable));
 }

@@ -22,6 +22,14 @@ env:
   PYTHON_VERSION: '3.12'
 
 jobs:
+  convencion:
+    name: Convención de idioma
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Código en inglés, comentarios en español
+        run: python3 scripts/check_naming.py
+
   contratos:
     name: Contratos (JSON Schema y OpenAPI)
     runs-on: ubuntu-latest

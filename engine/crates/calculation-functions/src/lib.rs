@@ -27,7 +27,8 @@
 )]
 
 use calculation_core::error::EvaluationError;
-use calculation_core::registry::{FunctionRegistry, FunctionSignature};
+use calculation_core::registry::{CallContext, FunctionRegistry, FunctionSignature};
+use calculation_core::table::ReferenceTable;
 use calculation_core::value::Value;
 use calculation_units::Unit;
 
@@ -155,7 +156,65 @@ const SIGNATURES: &[FunctionSignature] = &[
         max_args: Some(1),
         description: "indica si el valor es ausente o no aplicable",
     },
+    // --- Busquedas en tablas de referencia ---
+    FunctionSignature {
+        name: "buscar_v",
+        min_args: 3,
+        max_args: Some(4),
+        description: "busca una clave en la primera columna de una tabla y devuelve otra columna",
+    },
+    FunctionSignature {
+        name: "coincidir",
+        min_args: 2,
+        max_args: Some(4),
+        description: "numero de fila donde aparece una clave en una columna de la tabla",
+    },
+    FunctionSignature {
+        name: "indice",
+        min_args: 3,
+        max_args: Some(3),
+        description: "valor de una tabla por fila y columna",
+    },
+    FunctionSignature {
+        name: "contar_si",
+        min_args: 2,
+        max_args: Some(2),
+        description: "cuenta los valores de una serie iguales al criterio",
+    },
+    // --- Agregacion ---
+    FunctionSignature {
+        name: "suma_cuadrados",
+        min_args: 1,
+        max_args: None,
+        description: "suma de los cuadrados de la serie, en el orden recibido",
+    },
+    // --- Texto y presentacion ---
+    FunctionSignature {
+        name: "concatenar",
+        min_args: 1,
+        max_args: None,
+        description: "une varios valores en un texto",
+    },
+    FunctionSignature {
+        name: "texto_fijo",
+        min_args: 2,
+        max_args: Some(2),
+        description: "formatea un numero como TEXTO; es presentacion, no calculo",
+    },
+    FunctionSignature {
+        name: "buscar_texto",
+        min_args: 2,
+        max_args: Some(3),
+        description: "posicion de un texto dentro de otro; 0 si no aparece",
+    },
 ];
+
+/// Funciones que devuelven texto formateado y, por tanto, **no** son
+/// resultados de calculo. El motor conserva el valor crudo por separado.
+pub const PRESENTATION_FUNCTIONS: &[&str] = &["texto_fijo", "concatenar"];
+
+/// Funciones que necesitan una tabla de referencia.
+pub const TABLE_FUNCTIONS: &[&str] = &["buscar_v", "coincidir", "indice"];
 
 /// Catalogo estandar del motor.
 #[derive(Debug, Default, Clone, Copy)]
@@ -166,7 +225,13 @@ impl FunctionRegistry for StandardFunctions {
         SIGNATURES.iter().find(|s| s.name == name)
     }
 
-    fn call(&self, name: &str, args: &[Value], context: &str) -> Result<Value, EvaluationError> {
+    fn call(
+        &self,
+        name: &str,
+        args: &[Value],
+        call: &CallContext<'_>,
+    ) -> Result<Value, EvaluationError> {
+        let context = call.variable;
         // `es_ausente` es la unica funcion que acepta valores ausentes.
         if name == "es_ausente" {
             return Ok(Value::Boolean(args.first().is_some_and(Value::is_absent)));
@@ -199,6 +264,11 @@ impl FunctionRegistry for StandardFunctions {
         match name {
             "convertir" => convertir(args, context),
             "redondear" | "redondear_par" | "truncar" => redondeo(name, args, context),
+            "buscar_v" | "coincidir" | "indice" => table_function(name, args, call),
+            "contar_si" => contar_si(args, context),
+            "concatenar" => Ok(Value::Text(concatenar(args))),
+            "texto_fijo" => texto_fijo(args, context),
+            "buscar_texto" => buscar_texto(args, context),
             _ => numeric_function(name, args, context),
         }
     }
@@ -275,6 +345,7 @@ fn numeric_function(name: &str, args: &[Value], context: &str) -> Result<Value, 
         // en binary64 y romperia la equivalencia con el procedimiento original.
         "suma" => series.iter().fold(0.0, |acc, x| acc + x),
         "cuenta" => series.len() as f64,
+        "suma_cuadrados" => series.iter().fold(0.0, |acc, x| acc + x * x),
         "promedio" => {
             if series.is_empty() {
                 return Err(domain(context, name, "la serie esta vacia"));
@@ -432,13 +503,325 @@ fn finite(context: &str, name: &str, value: f64) -> Result<Value, EvaluationErro
     }
 }
 
+// ---------------------------------------------------------------------------
+// Busquedas en tablas de referencia
+// ---------------------------------------------------------------------------
+
+/// Nombre de tabla tomado de un argumento de texto.
+fn table_name(
+    value: Option<&Value>,
+    context: &str,
+    function: &str,
+) -> Result<String, EvaluationError> {
+    match value {
+        Some(Value::Text(name)) => Ok(name.clone()),
+        other => Err(EvaluationError::TypeMismatch {
+            context: context.to_owned(),
+            expected: format!("nombre de tabla en texto para `{function}`"),
+            received: other.map_or("ausente", Value::type_name).to_owned(),
+        }),
+    }
+}
+
+/// Entero positivo tomado de un argumento numerico.
+fn positive_index(
+    value: Option<&Value>,
+    context: &str,
+    function: &str,
+    what: &str,
+) -> Result<usize, EvaluationError> {
+    let number = value
+        .and_then(Value::as_number)
+        .ok_or_else(|| EvaluationError::TypeMismatch {
+            context: context.to_owned(),
+            expected: format!("{what} numerico para `{function}`"),
+            received: value.map_or("ausente", Value::type_name).to_owned(),
+        })?;
+    if number.fract() != 0.0 || number < 1.0 {
+        return Err(domain(
+            context,
+            function,
+            &format!("{what} debe ser un entero mayor o igual que 1"),
+        ));
+    }
+    Ok(number as usize)
+}
+
+/// Compara dos valores para las busquedas. Solo numeros y texto.
+fn compare(left: &Value, right: &Value) -> Option<std::cmp::Ordering> {
+    match (left, right) {
+        (Value::Number(a), Value::Number(b)) => a.partial_cmp(b),
+        (Value::Text(a), Value::Text(b)) => Some(a.to_lowercase().cmp(&b.to_lowercase())),
+        (Value::Boolean(a), Value::Boolean(b)) => Some(a.cmp(b)),
+        _ => None,
+    }
+}
+
+/// Busqueda aproximada: mayor valor menor o igual que la clave.
+///
+/// Exige que la columna este **ordenada de forma ascendente**. Excel no lo
+/// comprueba y devuelve un resultado arbitrario cuando no lo esta; aqui se
+/// devuelve un error. Es una divergencia deliberada: replicar un resultado
+/// arbitrario en un sistema metrologico seria peor que detenerse.
+fn approximate_position(
+    column: &[&Value],
+    key: &Value,
+    table: &str,
+    context: &str,
+    function: &str,
+) -> Result<Option<usize>, EvaluationError> {
+    let mut found: Option<usize> = None;
+    let mut previous: Option<&Value> = None;
+    for (index, candidate) in column.iter().enumerate() {
+        if let Some(earlier) = previous
+            && compare(earlier, candidate) == Some(std::cmp::Ordering::Greater)
+        {
+            return Err(domain(
+                context,
+                function,
+                &format!(
+                    "la busqueda aproximada exige la columna ordenada de forma \
+                     ascendente, y la tabla `{table}` no lo esta en la fila {}",
+                    index + 1
+                ),
+            ));
+        }
+        previous = Some(candidate);
+        match compare(candidate, key) {
+            Some(std::cmp::Ordering::Greater) => {}
+            Some(_) => found = Some(index + 1),
+            None => {}
+        }
+    }
+    Ok(found)
+}
+
+/// Busqueda exacta: primera coincidencia.
+fn exact_position(column: &[&Value], key: &Value) -> Option<usize> {
+    column
+        .iter()
+        .position(|candidate| compare(candidate, key) == Some(std::cmp::Ordering::Equal))
+        .map(|position| position + 1)
+}
+
+fn resolve_table<'a>(
+    call: &'a CallContext<'_>,
+    name: &str,
+    context: &str,
+) -> Result<&'a ReferenceTable, EvaluationError> {
+    call.tables
+        .get(name)
+        .map_err(|error| EvaluationError::DomainError {
+            context: context.to_owned(),
+            function: "tabla".to_owned(),
+            detail: error.to_string(),
+        })
+}
+
+/// Despacha las funciones que operan sobre tablas de referencia.
+fn table_function(
+    name: &str,
+    args: &[Value],
+    call: &CallContext<'_>,
+) -> Result<Value, EvaluationError> {
+    let context = call.variable;
+    match name {
+        // buscar_v(clave, "tabla", columna, exacta)
+        "buscar_v" => {
+            let table_id = table_name(args.get(1), context, name)?;
+            let table = resolve_table(call, &table_id, context)?;
+            let column = positive_index(args.get(2), context, name, "columna")?;
+            if column > table.width() {
+                return Err(domain(
+                    context,
+                    name,
+                    &format!(
+                        "la tabla `{table_id}` tiene {} columnas y se pidio la {column}",
+                        table.width()
+                    ),
+                ));
+            }
+            let exact = args.get(3).and_then(Value::as_boolean).unwrap_or(true);
+            let key = args
+                .first()
+                .ok_or_else(|| domain(context, name, "falta la clave de busqueda"))?;
+            let first = table.column(1);
+            let position = if exact {
+                exact_position(&first, key)
+            } else {
+                approximate_position(&first, key, &table_id, context, name)?
+            };
+            match position {
+                // No encontrar una clave NO es un error del motor: es un dato
+                // no aplicable. El metodo decide que hacer con ello.
+                None => Ok(Value::NotApplicable),
+                Some(row) => Ok(table.cell(row, column).cloned().unwrap_or(Value::Missing)),
+            }
+        }
+        // coincidir(clave, "tabla", columna, exacta)
+        "coincidir" => {
+            let table_id = table_name(args.get(1), context, name)?;
+            let table = resolve_table(call, &table_id, context)?;
+            let column = args.get(2).map_or(Ok(1), |_| {
+                positive_index(args.get(2), context, name, "columna")
+            })?;
+            let exact = args.get(3).and_then(Value::as_boolean).unwrap_or(true);
+            let key = args
+                .first()
+                .ok_or_else(|| domain(context, name, "falta la clave de busqueda"))?;
+            let values = table.column(column);
+            let position = if exact {
+                exact_position(&values, key)
+            } else {
+                approximate_position(&values, key, &table_id, context, name)?
+            };
+            match position {
+                None => Ok(Value::NotApplicable),
+                Some(row) => Ok(Value::Number(row as f64)),
+            }
+        }
+        // indice("tabla", fila, columna)
+        "indice" => {
+            let table_id = table_name(args.first(), context, name)?;
+            let table = resolve_table(call, &table_id, context)?;
+            let row = positive_index(args.get(1), context, name, "fila")?;
+            let column = positive_index(args.get(2), context, name, "columna")?;
+            table.cell(row, column).cloned().ok_or_else(|| {
+                domain(
+                    context,
+                    name,
+                    &format!("la tabla `{table_id}` no tiene la celda ({row}, {column})"),
+                )
+            })
+        }
+        other => Err(domain(context, other, "funcion de tabla no reconocida")),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Agregacion condicional, texto y presentacion
+// ---------------------------------------------------------------------------
+
+/// `contar_si(serie, criterio)`: cuenta los valores iguales al criterio.
+///
+/// A diferencia de Excel, **no** admite criterios en texto como `">=5"`: esa
+/// sintaxis es un mini lenguaje dentro de una cadena, justo lo que el DSL
+/// evita. Una condicion se expresa con operadores del lenguaje.
+fn contar_si(args: &[Value], context: &str) -> Result<Value, EvaluationError> {
+    let (Some(series), Some(criterion)) = (args.first(), args.get(1)) else {
+        return Err(domain(
+            context,
+            "contar_si",
+            "se esperaban la serie y el criterio",
+        ));
+    };
+    if let Value::Text(text) = criterion
+        && text.starts_with(['>', '<', '=', '!'])
+    {
+        return Err(domain(
+            context,
+            "contar_si",
+            "los criterios en texto como \">=5\" no estan soportados; \
+             exprese la condicion con los operadores del lenguaje",
+        ));
+    }
+    let items: Vec<&Value> = match series {
+        Value::Array(values) => values.iter().collect(),
+        single => vec![single],
+    };
+    let matches = items
+        .iter()
+        .filter(|value| compare(value, criterion) == Some(std::cmp::Ordering::Equal))
+        .count();
+    Ok(Value::Number(matches as f64))
+}
+
+/// Une varios valores en un texto.
+fn concatenar(args: &[Value]) -> String {
+    args.iter()
+        .map(|value| match value {
+            Value::Text(text) => text.clone(),
+            Value::Missing | Value::NotApplicable => String::new(),
+            other => other.to_string(),
+        })
+        .collect()
+}
+
+/// `texto_fijo(numero, decimales)`: devuelve **texto**, no un numero.
+///
+/// Equivale a `FIXED` de Excel. Es presentacion: el valor crudo se conserva
+/// aparte y es el autoritativo.
+fn texto_fijo(args: &[Value], context: &str) -> Result<Value, EvaluationError> {
+    let value =
+        args.first()
+            .and_then(Value::as_number)
+            .ok_or_else(|| EvaluationError::TypeMismatch {
+                context: context.to_owned(),
+                expected: "numero para `texto_fijo`".to_owned(),
+                received: args.first().map_or("ausente", Value::type_name).to_owned(),
+            })?;
+    let places = args
+        .get(1)
+        .and_then(Value::as_number)
+        .ok_or_else(|| domain(context, "texto_fijo", "falta el numero de decimales"))?;
+    if places.fract() != 0.0 || !(0.0..=15.0).contains(&places) {
+        return Err(domain(
+            context,
+            "texto_fijo",
+            "los decimales deben ser un entero entre 0 y 15",
+        ));
+    }
+    Ok(Value::Text(format!("{value:.*}", places as usize)))
+}
+
+/// Posicion de un texto dentro de otro, base 1. Devuelve 0 si no aparece.
+///
+/// Excel devuelve `#VALUE!` cuando no encuentra el texto; aqui se devuelve 0,
+/// que es un valor comprobable sin recurrir a captura de errores.
+fn buscar_texto(args: &[Value], context: &str) -> Result<Value, EvaluationError> {
+    let (Some(Value::Text(needle)), Some(Value::Text(haystack))) = (args.first(), args.get(1))
+    else {
+        return Err(EvaluationError::TypeMismatch {
+            context: context.to_owned(),
+            expected: "buscar_texto(texto_buscado, donde_buscar)".to_owned(),
+            received: args
+                .iter()
+                .map(Value::type_name)
+                .collect::<Vec<_>>()
+                .join(", "),
+        });
+    };
+    let start = match args.get(2) {
+        None => 0usize,
+        Some(value) => {
+            let position = value.as_number().unwrap_or(1.0);
+            if position < 1.0 {
+                return Err(domain(
+                    context,
+                    "buscar_texto",
+                    "la posicion inicial empieza en 1",
+                ));
+            }
+            (position as usize) - 1
+        }
+    };
+    let lower_haystack = haystack.to_lowercase();
+    let lower_needle = needle.to_lowercase();
+    let found = lower_haystack
+        .get(start..)
+        .and_then(|slice| slice.find(&lower_needle))
+        .map_or(0, |position| position + start + 1);
+    Ok(Value::Number(found as f64))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
 
     fn call(name: &str, args: &[Value]) -> Result<Value, EvaluationError> {
-        StandardFunctions.call(name, args, "prueba")
+        let tables = calculation_core::table::TableSet::default();
+        StandardFunctions.call(name, args, &CallContext::new("prueba", &tables))
     }
 
     fn numbers(values: &[f64]) -> Vec<Value> {
@@ -589,7 +972,12 @@ mod tests {
         fn the_catalog_never_panics(value in -1e12f64..1e12) {
             for signature in StandardFunctions.catalog() {
                 let args = vec![Value::Number(value); signature.min_args];
-                let _ = StandardFunctions.call(signature.name, &args, "prueba");
+                let tables = calculation_core::table::TableSet::default();
+                let _ = StandardFunctions.call(
+                    signature.name,
+                    &args,
+                    &CallContext::new("prueba", &tables),
+                );
             }
         }
     }

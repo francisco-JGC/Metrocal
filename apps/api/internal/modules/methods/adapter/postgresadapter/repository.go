@@ -1,0 +1,496 @@
+// Package postgresadapter implementa la persistencia de métodos con sqlc.
+//
+// Traduce entre los tipos generados y los del dominio. Toda la lógica vive en
+// la capa de aplicación; aquí solo hay conversión y acceso a datos.
+package postgresadapter
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/metrocal/platform/apps/api/internal/modules/methods/domain"
+	"github.com/metrocal/platform/apps/api/internal/platform/postgres/db"
+)
+
+// Repository implementa domain.Repository sobre PostgreSQL.
+type Repository struct {
+	queries *db.Queries
+}
+
+// NewRepository construye el adaptador.
+func NewRepository(pool *pgxpool.Pool) *Repository {
+	return &Repository{queries: db.New(pool)}
+}
+
+// --- conversiones ----------------------------------------------------------
+
+func uuid(value string) (pgtype.UUID, error) {
+	var id pgtype.UUID
+	if err := id.Scan(value); err != nil {
+		return id, fmt.Errorf("identificador inválido %q: %w", value, err)
+	}
+	return id, nil
+}
+
+func uuidString(id pgtype.UUID) string {
+	if !id.Valid {
+		return ""
+	}
+	raw, err := id.Value()
+	if err != nil {
+		return ""
+	}
+	text, _ := raw.(string)
+	return text
+}
+
+func timestamp(value pgtype.Timestamptz) time.Time {
+	if !value.Valid {
+		return time.Time{}
+	}
+	return value.Time
+}
+
+func optionalTimestamp(value pgtype.Timestamptz) *time.Time {
+	if !value.Valid {
+		return nil
+	}
+	moment := value.Time
+	return &moment
+}
+
+func text(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func optional(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
+}
+
+// translate convierte un error de pgx en un error del dominio.
+func translate(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrNotFound
+	}
+	return err
+}
+
+func toMethod(row db.MetrocalCalibrationMethod) domain.Method {
+	return domain.Method{
+		ID:          uuidString(row.ID),
+		Code:        row.Code,
+		Name:        row.Name,
+		Description: row.Description,
+		CreatedAt:   timestamp(row.CreatedAt),
+		UpdatedAt:   timestamp(row.UpdatedAt),
+	}
+}
+
+func toVersion(row db.MetrocalMethodVersion) domain.Version {
+	policy := map[string]any{}
+	if len(row.NumericPolicy) > 0 {
+		_ = json.Unmarshal(row.NumericPolicy, &policy)
+	}
+	return domain.Version{
+		ID:            uuidString(row.ID),
+		MethodID:      uuidString(row.MethodID),
+		Label:         row.Label,
+		Status:        domain.VersionStatus(row.Status),
+		NumericPolicy: policy,
+		Notes:         row.Notes,
+		RowVersion:    row.RowVersion,
+		ApprovedBy:    row.ApprovedBy,
+		ApprovedAt:    optionalTimestamp(row.ApprovedAt),
+		CreatedAt:     timestamp(row.CreatedAt),
+		UpdatedAt:     timestamp(row.UpdatedAt),
+	}
+}
+
+func toVariable(row db.MetrocalMethodVariable) domain.Variable {
+	variable := domain.Variable{
+		Key:             row.Key,
+		TechnicalID:     text(row.TechnicalID),
+		Role:            domain.VariableRole(row.Role),
+		DataType:        domain.DataType(row.DataType),
+		Unit:            text(row.Unit),
+		Formula:         text(row.Formula),
+		Required:        row.Required,
+		PendingApproval: row.PendingApproval,
+		Description:     row.Description,
+		DisplayOrder:    row.DisplayOrder,
+	}
+	if len(row.ConstantValue) > 0 {
+		var value any
+		if err := json.Unmarshal(row.ConstantValue, &value); err == nil {
+			variable.ConstantValue = value
+		}
+	}
+	if row.ProvenanceSheet != nil || row.ProvenanceCell != nil {
+		variable.Provenance = &domain.Provenance{
+			Sheet: text(row.ProvenanceSheet),
+			Cell:  text(row.ProvenanceCell),
+			Note:  text(row.ProvenanceNote),
+		}
+	}
+	return variable
+}
+
+// --- métodos y versiones ---------------------------------------------------
+
+// ListMethods devuelve todos los métodos registrados.
+func (r *Repository) ListMethods(ctx context.Context) ([]domain.Method, error) {
+	rows, err := r.queries.ListMethods(ctx)
+	if err != nil {
+		return nil, translate(err)
+	}
+	methods := make([]domain.Method, 0, len(rows))
+	for _, row := range rows {
+		methods = append(methods, toMethod(row))
+	}
+	return methods, nil
+}
+
+// GetMethodByCode busca un método por su código.
+func (r *Repository) GetMethodByCode(ctx context.Context, code string) (domain.Method, error) {
+	row, err := r.queries.GetMethodByCode(ctx, code)
+	if err != nil {
+		return domain.Method{}, translate(err)
+	}
+	return toMethod(row), nil
+}
+
+// CreateMethod registra un método nuevo.
+func (r *Repository) CreateMethod(ctx context.Context, code, name, description string) (domain.Method, error) {
+	row, err := r.queries.CreateMethod(ctx, db.CreateMethodParams{
+		Code: code, Name: name, Description: description,
+	})
+	if err != nil {
+		return domain.Method{}, translate(err)
+	}
+	return toMethod(row), nil
+}
+
+// ListVersions devuelve las versiones de un método.
+func (r *Repository) ListVersions(ctx context.Context, methodID string) ([]domain.Version, error) {
+	id, err := uuid(methodID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.queries.ListVersionsByMethod(ctx, id)
+	if err != nil {
+		return nil, translate(err)
+	}
+	versions := make([]domain.Version, 0, len(rows))
+	for _, row := range rows {
+		versions = append(versions, toVersion(row))
+	}
+	return versions, nil
+}
+
+// GetVersion devuelve una versión concreta.
+func (r *Repository) GetVersion(ctx context.Context, versionID string) (domain.Version, error) {
+	id, err := uuid(versionID)
+	if err != nil {
+		return domain.Version{}, err
+	}
+	row, err := r.queries.GetVersion(ctx, id)
+	if err != nil {
+		return domain.Version{}, translate(err)
+	}
+	return toVersion(row), nil
+}
+
+// CreateVersion crea una versión en borrador.
+func (r *Repository) CreateVersion(
+	ctx context.Context, methodID, label string, policy map[string]any, notes string,
+) (domain.Version, error) {
+	id, err := uuid(methodID)
+	if err != nil {
+		return domain.Version{}, err
+	}
+	encoded, err := json.Marshal(policy)
+	if err != nil {
+		return domain.Version{}, fmt.Errorf("política numérica inválida: %w", err)
+	}
+	row, err := r.queries.CreateVersion(ctx, db.CreateVersionParams{
+		MethodID: id, Label: label, NumericPolicy: encoded, Notes: notes,
+	})
+	if err != nil {
+		return domain.Version{}, translate(err)
+	}
+	return toVersion(row), nil
+}
+
+// SetVersionStatus avanza el estado de una versión con control optimista.
+func (r *Repository) SetVersionStatus(
+	ctx context.Context, versionID string, status domain.VersionStatus, actor string, expected int32,
+) (domain.Version, error) {
+	id, err := uuid(versionID)
+	if err != nil {
+		return domain.Version{}, err
+	}
+	params := db.UpdateVersionStatusParams{
+		ID:                 id,
+		Status:             db.MetrocalVersionStatus(status),
+		ExpectedRowVersion: expected,
+	}
+	// La restricción de la base exige quién y cuándo al aprobar.
+	if status == domain.StatusApproved || status == domain.StatusCurrent || status == domain.StatusRetired {
+		params.ApprovedBy = optional(actor)
+		params.ApprovedAt = pgtype.Timestamptz{Time: time.Now(), Valid: true}
+	}
+	row, err := r.queries.UpdateVersionStatus(ctx, params)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Version{}, domain.ErrConflict
+	}
+	if err != nil {
+		return domain.Version{}, translate(err)
+	}
+	return toVersion(row), nil
+}
+
+// --- variables -------------------------------------------------------------
+
+// ListVariables devuelve las variables de una versión.
+func (r *Repository) ListVariables(ctx context.Context, versionID string) ([]domain.Variable, error) {
+	id, err := uuid(versionID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.queries.ListVariables(ctx, id)
+	if err != nil {
+		return nil, translate(err)
+	}
+	variables := make([]domain.Variable, 0, len(rows))
+	for _, row := range rows {
+		variables = append(variables, toVariable(row))
+	}
+	return variables, nil
+}
+
+// UpsertVariable crea o actualiza una variable.
+func (r *Repository) UpsertVariable(
+	ctx context.Context, versionID string, variable domain.Variable,
+) (domain.Variable, error) {
+	id, err := uuid(versionID)
+	if err != nil {
+		return domain.Variable{}, err
+	}
+	params := db.UpsertVariableParams{
+		VersionID:       id,
+		Key:             variable.Key,
+		TechnicalID:     optional(variable.TechnicalID),
+		Role:            db.MetrocalVariableRole(variable.Role),
+		DataType:        db.MetrocalDataType(variable.DataType),
+		Unit:            optional(variable.Unit),
+		Formula:         optional(variable.Formula),
+		Required:        variable.Required,
+		PendingApproval: variable.PendingApproval,
+		Description:     variable.Description,
+		DisplayOrder:    variable.DisplayOrder,
+	}
+	if variable.ConstantValue != nil {
+		encoded, err := json.Marshal(variable.ConstantValue)
+		if err != nil {
+			return domain.Variable{}, fmt.Errorf("valor constante inválido: %w", err)
+		}
+		params.ConstantValue = encoded
+	}
+	if variable.Provenance != nil {
+		params.ProvenanceSheet = optional(variable.Provenance.Sheet)
+		params.ProvenanceCell = optional(variable.Provenance.Cell)
+		params.ProvenanceNote = optional(variable.Provenance.Note)
+	}
+	row, err := r.queries.UpsertVariable(ctx, params)
+	if err != nil {
+		return domain.Variable{}, translate(err)
+	}
+	return toVariable(row), nil
+}
+
+// DeleteVariable elimina una variable de una versión.
+func (r *Repository) DeleteVariable(ctx context.Context, versionID, key string) error {
+	id, err := uuid(versionID)
+	if err != nil {
+		return err
+	}
+	return translate(r.queries.DeleteVariable(ctx, db.DeleteVariableParams{VersionID: id, Key: key}))
+}
+
+// --- tablas de referencia --------------------------------------------------
+
+// ListReferenceTables devuelve las tablas de una versión.
+func (r *Repository) ListReferenceTables(ctx context.Context, versionID string) ([]domain.ReferenceTable, error) {
+	id, err := uuid(versionID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.queries.ListReferenceTables(ctx, id)
+	if err != nil {
+		return nil, translate(err)
+	}
+	tables := make([]domain.ReferenceTable, 0, len(rows))
+	for _, row := range rows {
+		table := domain.ReferenceTable{
+			Name:         row.Name,
+			TableVersion: row.TableVersion,
+			Provenance:   text(row.Provenance),
+		}
+		_ = json.Unmarshal(row.Columns, &table.Columns)
+		_ = json.Unmarshal(row.Rows, &table.Rows)
+		tables = append(tables, table)
+	}
+	return tables, nil
+}
+
+// UpsertReferenceTable crea o reemplaza una tabla de referencia.
+func (r *Repository) UpsertReferenceTable(
+	ctx context.Context, versionID string, table domain.ReferenceTable,
+) (domain.ReferenceTable, error) {
+	id, err := uuid(versionID)
+	if err != nil {
+		return domain.ReferenceTable{}, err
+	}
+	columns, err := json.Marshal(table.Columns)
+	if err != nil {
+		return domain.ReferenceTable{}, fmt.Errorf("columnas inválidas: %w", err)
+	}
+	rows, err := json.Marshal(table.Rows)
+	if err != nil {
+		return domain.ReferenceTable{}, fmt.Errorf("filas inválidas: %w", err)
+	}
+	if _, err := r.queries.UpsertReferenceTable(ctx, db.UpsertReferenceTableParams{
+		VersionID:    id,
+		Name:         table.Name,
+		TableVersion: table.TableVersion,
+		Columns:      columns,
+		Rows:         rows,
+		Provenance:   optional(table.Provenance),
+	}); err != nil {
+		return domain.ReferenceTable{}, translate(err)
+	}
+	return table, nil
+}
+
+// --- formularios -----------------------------------------------------------
+
+// ListSections devuelve las secciones con sus campos.
+func (r *Repository) ListSections(ctx context.Context, versionID string) ([]domain.FormSection, error) {
+	id, err := uuid(versionID)
+	if err != nil {
+		return nil, err
+	}
+	sectionRows, err := r.queries.ListFormSections(ctx, id)
+	if err != nil {
+		return nil, translate(err)
+	}
+	fieldRows, err := r.queries.ListFormFieldsByVersion(ctx, id)
+	if err != nil {
+		return nil, translate(err)
+	}
+
+	bySection := map[string][]domain.FormField{}
+	for _, row := range fieldRows {
+		field := domain.FormField{
+			ID:           uuidString(row.ID),
+			SectionID:    uuidString(row.SectionID),
+			VariableKey:  row.VariableKey,
+			Label:        row.Label,
+			HelpText:     row.HelpText,
+			Control:      row.Control,
+			Unit:         text(row.Unit),
+			Required:     row.Required,
+			DisplayOrder: row.DisplayOrder,
+			Config:       map[string]any{},
+		}
+		_ = json.Unmarshal(row.Config, &field.Config)
+		bySection[field.SectionID] = append(bySection[field.SectionID], field)
+	}
+
+	sections := make([]domain.FormSection, 0, len(sectionRows))
+	for _, row := range sectionRows {
+		sectionID := uuidString(row.ID)
+		sections = append(sections, domain.FormSection{
+			ID:           sectionID,
+			Key:          row.Key,
+			Title:        row.Title,
+			Description:  row.Description,
+			Repeatable:   row.Repeatable,
+			MinRows:      row.MinRows,
+			MaxRows:      row.MaxRows,
+			DisplayOrder: row.DisplayOrder,
+			Fields:       bySection[sectionID],
+		})
+	}
+	return sections, nil
+}
+
+// UpsertSection crea o reemplaza una sección con todos sus campos.
+func (r *Repository) UpsertSection(
+	ctx context.Context, versionID string, section domain.FormSection,
+) (domain.FormSection, error) {
+	id, err := uuid(versionID)
+	if err != nil {
+		return domain.FormSection{}, err
+	}
+	row, err := r.queries.UpsertFormSection(ctx, db.UpsertFormSectionParams{
+		VersionID:    id,
+		Key:          section.Key,
+		Title:        section.Title,
+		Description:  section.Description,
+		Repeatable:   section.Repeatable,
+		MinRows:      section.MinRows,
+		MaxRows:      section.MaxRows,
+		DisplayOrder: section.DisplayOrder,
+	})
+	if err != nil {
+		return domain.FormSection{}, translate(err)
+	}
+
+	// Los campos se reemplazan por completo: así la sección guardada refleja
+	// exactamente lo que el configurador envió.
+	if err := r.queries.DeleteFormFieldsBySection(ctx, row.ID); err != nil {
+		return domain.FormSection{}, translate(err)
+	}
+	stored := make([]domain.FormField, 0, len(section.Fields))
+	for index, field := range section.Fields {
+		config, err := json.Marshal(field.Config)
+		if err != nil {
+			return domain.FormSection{}, fmt.Errorf("configuración de campo inválida: %w", err)
+		}
+		created, err := r.queries.CreateFormField(ctx, db.CreateFormFieldParams{
+			SectionID:    row.ID,
+			VariableKey:  field.VariableKey,
+			Label:        field.Label,
+			HelpText:     field.HelpText,
+			Control:      field.Control,
+			Unit:         optional(field.Unit),
+			Required:     field.Required,
+			DisplayOrder: int32(index),
+			Config:       config,
+		})
+		if err != nil {
+			return domain.FormSection{}, translate(err)
+		}
+		field.ID = uuidString(created.ID)
+		field.SectionID = uuidString(created.SectionID)
+		stored = append(stored, field)
+	}
+
+	section.ID = uuidString(row.ID)
+	section.Fields = stored
+	return section, nil
+}

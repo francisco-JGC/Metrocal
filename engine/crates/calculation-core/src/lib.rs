@@ -37,6 +37,7 @@ pub mod method;
 pub mod plan;
 pub mod policy;
 pub mod registry;
+pub mod table;
 pub mod value;
 
 pub use error::{DefinitionError, EvaluationError, Warning};
@@ -47,7 +48,8 @@ pub use graph::DependencyGraph;
 pub use method::{DataType, MethodDefinition, Provenance, VariableDef, VariableRole};
 pub use plan::{CompiledMethod, CompiledStep};
 pub use policy::{Arithmetic, NumericPolicy, Precision, RoundingMode};
-pub use registry::{FunctionRegistry, FunctionSignature};
+pub use registry::{CallContext, FunctionRegistry, FunctionSignature};
+pub use table::{ReferenceTable, TableColumn, TableError, TableSet};
 pub use value::Value;
 
 /// Version del nucleo matematico, registrada en cada ejecucion.

@@ -9,10 +9,12 @@ use calculation_units::Unit;
 use indexmap::IndexMap;
 
 use crate::error::DefinitionError;
+use crate::eval::LAZY_FORMS;
 use crate::graph::DependencyGraph;
 use crate::method::{DataType, MethodDefinition, VariableDef, VariableRole};
 use crate::policy::NumericPolicy;
 use crate::registry::FunctionRegistry;
+use crate::table::TableSet;
 use crate::value::Value;
 
 /// Paso ejecutable derivado de una variable declarada.
@@ -38,6 +40,10 @@ pub struct CompiledStep {
     pub policy: NumericPolicy,
     /// Dependencias directas, en orden alfabetico estable.
     pub dependencies: Vec<String>,
+    /// La regla no ha sido aprobada: el resultado sera provisional.
+    pub pending_approval: bool,
+    /// Identificador tecnico cuando el significado no esta confirmado.
+    pub technical_id: Option<String>,
 }
 
 /// Metodo validado y listo para ejecutarse.
@@ -58,6 +64,8 @@ pub struct CompiledMethod {
     pub order: Vec<String>,
     /// Grafo de dependencias, para recalculo incremental y visualizacion.
     pub graph: DependencyGraph,
+    /// Tablas de referencia de esta version del metodo.
+    pub tables: TableSet,
 }
 
 impl CompiledMethod {
@@ -139,6 +147,8 @@ impl CompiledMethod {
                         .clone()
                         .unwrap_or_else(|| definition.policy.clone()),
                     dependencies: dependencies.clone(),
+                    pending_approval: variable.pending_approval,
+                    technical_id: variable.technical_id.clone(),
                 },
             );
         }
@@ -156,6 +166,17 @@ impl CompiledMethod {
             }
         };
 
+        let tables = match TableSet::new(definition.reference_tables.clone()) {
+            Ok(set) => set,
+            Err(error) => {
+                errors.push(DefinitionError::InconsistentDeclaration {
+                    name: "reference_tables".to_owned(),
+                    reason: error.to_string(),
+                });
+                TableSet::default()
+            }
+        };
+
         if errors.is_empty() {
             Ok(Self {
                 method_code: definition.method_code.clone(),
@@ -164,6 +185,7 @@ impl CompiledMethod {
                 steps,
                 order,
                 graph,
+                tables,
             })
         } else {
             Err(errors)
@@ -249,6 +271,29 @@ fn collect_call_errors(
 ) {
     match expression {
         Expr::Call { name, args, .. } => {
+            if LAZY_FORMS.contains(&name.as_str()) {
+                // `si` acepta dos o tres argumentos; `si_error`, exactamente dos.
+                let valid = match name.as_str() {
+                    "si" => (2..=3).contains(&args.len()),
+                    _ => args.len() == 2,
+                };
+                if !valid {
+                    errors.push(DefinitionError::ArityMismatch {
+                        name: variable.name.clone(),
+                        function: name.clone(),
+                        expected: if name == "si" {
+                            "2 o 3".to_owned()
+                        } else {
+                            "2".to_owned()
+                        },
+                        received: args.len(),
+                    });
+                }
+                for arg in args {
+                    collect_call_errors(variable, arg, registry, errors);
+                }
+                return;
+            }
             match registry.signature(name) {
                 None => errors.push(DefinitionError::UnknownFunction {
                     name: variable.name.clone(),

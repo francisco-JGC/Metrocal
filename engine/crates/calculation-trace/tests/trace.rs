@@ -33,6 +33,8 @@ fn variable(
         policy: None,
         provenance: None,
         description: None,
+        pending_approval: false,
+        technical_id: None,
     }
 }
 
@@ -41,6 +43,7 @@ fn records_each_step_with_its_value_substitution() {
     let definition = MethodDefinition {
         method_code: "PRUEBA-01".to_owned(),
         version_id: "v1".to_owned(),
+        reference_tables: Vec::new(),
         policy: NumericPolicy::default(),
         variables: vec![
             variable("lectura", VariableRole::Input, None, Some("g")),

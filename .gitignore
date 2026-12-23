@@ -87,3 +87,5 @@ tools/reverse-engineering/outputs/
 # Los casos llevan codigos reales de patrones de Metrocal.
 tools/reverse-engineering/cases/
 docs/metrology/NI-MCIT-B-01/
+# Certificados preliminares generados: llevan datos de calibracion.
+/outputs/

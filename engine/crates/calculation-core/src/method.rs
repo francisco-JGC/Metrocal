@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::policy::NumericPolicy;
+use crate::table::ReferenceTable;
 use crate::value::Value;
 
 /// Papel de una variable dentro del metodo.
@@ -90,6 +91,15 @@ pub struct VariableDef {
     /// Descripcion legible para el configurador y la traza.
     #[serde(default)]
     pub description: Option<String>,
+    /// La regla de esta variable aun no ha sido aprobada por el responsable
+    /// metrologico. Su resultado se calcula y se muestra, pero se marca como
+    /// **provisional** y contamina a todo lo que dependa de el.
+    #[serde(default)]
+    pub pending_approval: bool,
+    /// Identificador tecnico estable cuando el significado metrologico
+    /// todavia no esta confirmado. Permite renombrar despues sin romper nada.
+    #[serde(default)]
+    pub technical_id: Option<String>,
 }
 
 const fn default_true() -> bool {
@@ -108,4 +118,10 @@ pub struct MethodDefinition {
     pub policy: NumericPolicy,
     /// Variables declaradas, en orden de declaracion.
     pub variables: Vec<VariableDef>,
+    /// Tablas de referencia disponibles para las busquedas.
+    ///
+    /// Forman parte de la version del metodo: cambiar una tabla cambia los
+    /// resultados, de modo que su version se registra en cada ejecucion.
+    #[serde(default)]
+    pub reference_tables: Vec<ReferenceTable>,
 }

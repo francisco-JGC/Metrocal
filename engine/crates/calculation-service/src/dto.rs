@@ -54,6 +54,10 @@ pub struct EvaluateResponse {
     pub intermediate_values: IndexMap<String, Value>,
     /// Advertencias emitidas.
     pub warnings: Vec<Warning>,
+    /// Variables cuyo valor depende de una regla pendiente de aprobacion.
+    /// Sus resultados son **provisionales** y no pueden sustentar un
+    /// certificado.
+    pub provisional: Vec<String>,
     /// Traza completa de la ejecucion.
     pub trace: CalculationTrace,
     /// Nodos de expresion evaluados. Permite vigilar el costo.

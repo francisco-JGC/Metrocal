@@ -30,7 +30,13 @@ impl FunctionRegistry for EmptyRegistry {
     fn signature(&self, _name: &str) -> Option<&FunctionSignature> {
         None
     }
-    fn call(&self, name: &str, _args: &[Value], context: &str) -> Result<Value, EvaluationError> {
+    fn call(
+        &self,
+        name: &str,
+        _args: &[Value],
+        call: &calculation_core::registry::CallContext<'_>,
+    ) -> Result<Value, EvaluationError> {
+        let context = call.variable;
         Err(EvaluationError::DomainError {
             context: context.to_owned(),
             function: name.to_owned(),
@@ -58,6 +64,8 @@ fn chain(n: usize) -> MethodDefinition {
         policy: None,
         provenance: None,
         description: None,
+        pending_approval: false,
+        technical_id: None,
     }];
 
     for i in 0..n {
@@ -81,6 +89,8 @@ fn chain(n: usize) -> MethodDefinition {
             policy: None,
             provenance: None,
             description: None,
+            pending_approval: false,
+            technical_id: None,
         });
     }
 
@@ -89,6 +99,7 @@ fn chain(n: usize) -> MethodDefinition {
         version_id: "v1".to_owned(),
         policy: NumericPolicy::default(),
         variables,
+        reference_tables: Vec::new(),
     }
 }
 

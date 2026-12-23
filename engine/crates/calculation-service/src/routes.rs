@@ -98,16 +98,36 @@ async fn readyz() -> Response {
 /// Catalogo de funciones autorizadas, consumido por el editor de formulas.
 async fn function_catalog() -> Json<Vec<FunctionDescription>> {
     use calculation_core::registry::FunctionRegistry;
-    let catalog = StandardFunctions
-        .catalog()
-        .into_iter()
-        .map(|s| FunctionDescription {
-            name: s.name.to_owned(),
-            min_args: s.min_args,
-            max_args: s.max_args,
-            description: s.description.to_owned(),
-        })
-        .collect();
+    // Las formas perezosas no viven en el catalogo porque el evaluador las
+    // resuelve antes de llamar a ninguna funcion, pero el editor de formulas
+    // debe ofrecerlas: para el metrologo son funciones como las demas.
+    let mut catalog = vec![
+        FunctionDescription {
+            name: "si".to_owned(),
+            min_args: 2,
+            max_args: Some(3),
+            description: "condicional; solo evalua la rama tomada".to_owned(),
+        },
+        FunctionDescription {
+            name: "si_error".to_owned(),
+            min_args: 2,
+            max_args: Some(2),
+            description: "usa la alternativa si la expresion falla, dejando \
+                          constancia del error en las advertencias"
+                .to_owned(),
+        },
+    ];
+    catalog.extend(
+        StandardFunctions
+            .catalog()
+            .into_iter()
+            .map(|s| FunctionDescription {
+                name: s.name.to_owned(),
+                min_args: s.min_args,
+                max_args: s.max_args,
+                description: s.description.to_owned(),
+            }),
+    );
     Json(catalog)
 }
 
@@ -194,6 +214,7 @@ async fn evaluate_method(
                 results,
                 intermediate_values: outcome.values.clone(),
                 warnings: outcome.warnings.clone(),
+                provisional: outcome.provisional.iter().cloned().collect(),
                 trace: recorder.finish(),
                 evaluated_nodes: outcome.evaluated_nodes,
                 versions: versions(),

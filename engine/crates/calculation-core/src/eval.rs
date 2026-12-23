@@ -11,14 +11,30 @@
 //!   como advertencia; no se sustituye por cero.
 
 use calculation_dsl::{BinaryOp, Expr, UnaryOp};
+use std::collections::BTreeSet;
+
 use indexmap::IndexMap;
 
 use crate::error::{EvaluationError, Warning};
 use crate::method::{DataType, VariableRole};
 use crate::plan::{CompiledMethod, CompiledStep};
 use crate::policy::NumericPolicy;
-use crate::registry::FunctionRegistry;
+use crate::registry::{CallContext, FunctionRegistry};
+use crate::table::TableSet;
 use crate::value::Value;
+
+/// Condicional. Sus ramas **no** se evaluan por adelantado: una rama no
+/// tomada puede contener una division por cero legitima.
+pub const FORM_IF: &str = "si";
+
+/// Captura de error. Evalua la alternativa solo si la primera expresion falla.
+///
+/// A diferencia de `IFERROR` de Excel, **no** convierte el error en vacio en
+/// silencio: deja constancia en las advertencias de que hubo un error.
+pub const FORM_IF_ERROR: &str = "si_error";
+
+/// Formas perezosas, resueltas por el evaluador y no por el catalogo.
+pub const LAZY_FORMS: &[&str] = &[FORM_IF, FORM_IF_ERROR];
 
 /// Limites de ejecucion. Protegen al servicio ante definiciones abusivas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,6 +108,10 @@ pub struct ExecutionOutcome {
     pub warnings: Vec<Warning>,
     /// Numero de nodos de expresion evaluados.
     pub evaluated_nodes: usize,
+    /// Variables cuyo valor depende de una regla pendiente de aprobacion
+    /// metrologica. Su resultado es **provisional**: se calcula y se muestra,
+    /// pero no puede sustentar un certificado.
+    pub provisional: BTreeSet<String>,
 }
 
 impl ExecutionOutcome {
@@ -99,6 +119,12 @@ impl ExecutionOutcome {
     #[must_use]
     pub fn value(&self, name: &str) -> Option<&Value> {
         self.values.get(name)
+    }
+
+    /// Indica si algun resultado es provisional.
+    #[must_use]
+    pub fn has_provisional_results(&self) -> bool {
+        !self.provisional.is_empty()
     }
 }
 
@@ -125,6 +151,8 @@ pub fn evaluate(
         });
     }
 
+    let tables = &method.tables;
+    let mut provisional: BTreeSet<String> = BTreeSet::new();
     let mut state: IndexMap<String, Value> = IndexMap::with_capacity(method.order.len());
     let mut formatted: IndexMap<String, Value> = IndexMap::with_capacity(method.order.len());
     let mut warnings: Vec<Warning> = Vec::new();
@@ -138,7 +166,20 @@ pub fn evaluate(
             continue;
         };
 
-        let raw = compute_step(step, inputs, &state, registry, &mut warnings, &mut budget)?;
+        // Una regla pendiente contamina a todo lo que depende de ella.
+        if step.pending_approval || step.dependencies.iter().any(|d| provisional.contains(d)) {
+            provisional.insert(step.name.clone());
+        }
+
+        let raw = compute_step(
+            step,
+            inputs,
+            &state,
+            registry,
+            tables,
+            &mut warnings,
+            &mut budget,
+        )?;
         let published = publish(&raw, &step.policy);
 
         let used_inputs: Vec<(String, Value)> = step
@@ -172,11 +213,21 @@ pub fn evaluate(
         observer.on_warning(warning);
     }
 
+    if !provisional.is_empty() {
+        warnings.push(Warning::new(
+            "resultado_provisional",
+            provisional.iter().cloned().collect::<Vec<_>>().join(", "),
+            "depende de una regla pendiente de aprobacion metrologica; \
+             no puede sustentar un certificado oficial",
+        ));
+    }
+
     Ok(ExecutionOutcome {
         values: state,
         formatted,
         warnings,
         evaluated_nodes: budget.used,
+        provisional,
     })
 }
 
@@ -198,11 +249,13 @@ impl NodeBudget {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn compute_step(
     step: &CompiledStep,
     inputs: &IndexMap<String, Value>,
     state: &IndexMap<String, Value>,
     registry: &dyn FunctionRegistry,
+    tables: &TableSet,
     warnings: &mut Vec<Warning>,
     budget: &mut NodeBudget,
 ) -> Result<Value, EvaluationError> {
@@ -231,7 +284,9 @@ fn compute_step(
                     name: step.name.clone(),
                 });
             };
-            let value = eval_expr(expression, &step.name, state, registry, warnings, budget)?;
+            let value = eval_expr(
+                expression, &step.name, state, registry, tables, warnings, budget,
+            )?;
             if let Value::Number(n) = value {
                 return Ok(Value::Number(step.policy.apply_intermediate(n)));
             }
@@ -269,11 +324,13 @@ fn check_type(context: &str, expected: DataType, value: &Value) -> Result<(), Ev
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn eval_expr(
     expression: &Expr,
     context: &str,
     state: &IndexMap<String, Value>,
     registry: &dyn FunctionRegistry,
+    tables: &TableSet,
     warnings: &mut Vec<Warning>,
     budget: &mut NodeBudget,
 ) -> Result<Value, EvaluationError> {
@@ -285,14 +342,21 @@ fn eval_expr(
         Expr::Boolean { value, .. } => Ok(Value::Boolean(*value)),
         Expr::Variable { name, .. } => Ok(state.get(name).cloned().unwrap_or(Value::Missing)),
         Expr::Call { name, args, .. } => {
+            if LAZY_FORMS.contains(&name.as_str()) {
+                return eval_lazy_form(
+                    name, args, context, state, registry, tables, warnings, budget,
+                );
+            }
             let mut evaluated = Vec::with_capacity(args.len());
             for arg in args {
-                evaluated.push(eval_expr(arg, context, state, registry, warnings, budget)?);
+                evaluated.push(eval_expr(
+                    arg, context, state, registry, tables, warnings, budget,
+                )?);
             }
-            registry.call(name, &evaluated, context)
+            registry.call(name, &evaluated, &CallContext::new(context, tables))
         }
         Expr::Unary { op, operand, .. } => {
-            let value = eval_expr(operand, context, state, registry, warnings, budget)?;
+            let value = eval_expr(operand, context, state, registry, tables, warnings, budget)?;
             if value.is_absent() {
                 warn_absent(context, &value, warnings);
                 return Ok(value);
@@ -311,8 +375,8 @@ fn eval_expr(
         Expr::Binary {
             op, left, right, ..
         } => {
-            let lhs = eval_expr(left, context, state, registry, warnings, budget)?;
-            let rhs = eval_expr(right, context, state, registry, warnings, budget)?;
+            let lhs = eval_expr(left, context, state, registry, tables, warnings, budget)?;
+            let rhs = eval_expr(right, context, state, registry, tables, warnings, budget)?;
             if lhs.is_absent() {
                 warn_absent(context, &lhs, warnings);
                 return Ok(lhs);
@@ -323,6 +387,75 @@ fn eval_expr(
             }
             apply_binary(*op, context, &lhs, &rhs)
         }
+    }
+}
+
+/// Resuelve las formas que no deben evaluar todos sus argumentos.
+#[allow(clippy::too_many_arguments)]
+fn eval_lazy_form(
+    name: &str,
+    args: &[Expr],
+    context: &str,
+    state: &IndexMap<String, Value>,
+    registry: &dyn FunctionRegistry,
+    tables: &TableSet,
+    warnings: &mut Vec<Warning>,
+    budget: &mut NodeBudget,
+) -> Result<Value, EvaluationError> {
+    match name {
+        FORM_IF => {
+            let (Some(condition), Some(on_true)) = (args.first(), args.get(1)) else {
+                return Err(EvaluationError::DomainError {
+                    context: context.to_owned(),
+                    function: FORM_IF.to_owned(),
+                    detail: "se esperaban al menos la condicion y la rama verdadera".to_owned(),
+                });
+            };
+            let decision = eval_expr(
+                condition, context, state, registry, tables, warnings, budget,
+            )?;
+            if decision.is_absent() {
+                warn_absent(context, &decision, warnings);
+                return Ok(decision);
+            }
+            let taken = require_boolean(context, &decision)?;
+            // Solo se evalua la rama tomada: la otra puede contener una
+            // division por cero perfectamente legitima.
+            match (taken, args.get(2)) {
+                (true, _) => eval_expr(on_true, context, state, registry, tables, warnings, budget),
+                (false, Some(on_false)) => {
+                    eval_expr(on_false, context, state, registry, tables, warnings, budget)
+                }
+                (false, None) => Ok(Value::NotApplicable),
+            }
+        }
+        FORM_IF_ERROR => {
+            let (Some(attempt), Some(fallback)) = (args.first(), args.get(1)) else {
+                return Err(EvaluationError::DomainError {
+                    context: context.to_owned(),
+                    function: FORM_IF_ERROR.to_owned(),
+                    detail: "se esperaban la expresion y su alternativa".to_owned(),
+                });
+            };
+            match eval_expr(attempt, context, state, registry, tables, warnings, budget) {
+                Ok(value) => Ok(value),
+                Err(error) => {
+                    // El error se captura, pero **no** se silencia: queda en
+                    // las advertencias para que la auditoria lo vea.
+                    warnings.push(Warning::new(
+                        "error_capturado",
+                        context,
+                        format!("se aplico la alternativa de `si_error` tras: {error}"),
+                    ));
+                    eval_expr(fallback, context, state, registry, tables, warnings, budget)
+                }
+            }
+        }
+        other => Err(EvaluationError::DomainError {
+            context: context.to_owned(),
+            function: other.to_owned(),
+            detail: "forma perezosa no reconocida".to_owned(),
+        }),
     }
 }
 

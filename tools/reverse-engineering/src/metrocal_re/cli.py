@@ -69,6 +69,20 @@ def build_parser() -> argparse.ArgumentParser:
     fill_cmd.add_argument("--output", type=Path, required=True)
     fill_cmd.add_argument("--expect-sha256", default=None, help="hash esperado de la plantilla")
 
+    import_cmd = subcommands.add_parser(
+        "import-method",
+        help="convierte los artefactos de la fase 1 en configuracion del motor",
+    )
+    import_cmd.add_argument(
+        "--expanded",
+        type=Path,
+        default=Path("outputs/NI-MCIT-B-01/expanded-formulas.json"),
+    )
+    import_cmd.add_argument("--sheet", action="append", default=None)
+    import_cmd.add_argument("--rows", default=None, help="rango inclusivo, p. ej. 22-55")
+    import_cmd.add_argument("--limit", type=int, default=400)
+    import_cmd.add_argument("--output", type=Path, required=True)
+
     results_cmd = subcommands.add_parser(
         "results", help="lee los resultados de un libro ya recalculado"
     )
@@ -126,6 +140,25 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  AVISO: {warning}", file=sys.stderr)
             if case.is_synthetic:
                 print("  ATENCION: caso sintetico, no es evidencia de exactitud")
+            return 0
+
+        if args.command == "import-method":
+            from metrocal_re.pipeline.import_method import import_method
+
+            rows = None
+            if args.rows:
+                first, _, last = args.rows.partition("-")
+                rows = (int(first), int(last or first))
+            sheets = set(args.sheet or ["Calibración"])
+            imported = import_method(args.expanded, sheets=sheets, rows=rows, limit=args.limit)
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(
+                json.dumps(imported.to_dict(), indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            print(f"configuracion escrita en {args.output}")
+            for key, value in imported.counts.items():
+                print(f"  {key}: {value}")
             return 0
 
         if args.command == "results":

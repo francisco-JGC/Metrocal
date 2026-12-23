@@ -59,7 +59,7 @@ pub enum IdentifierError {
 pub const MAX_IDENTIFIER_LEN: usize = 64;
 
 /// Palabras reservadas que no pueden usarse como nombre de variable.
-pub const RESERVED_WORDS: &[&str] = &["and", "or", "not", "true", "false"];
+pub const RESERVED_WORDS: &[&str] = &["and", "or", "not", "true", "false", "verdadero", "falso"];
 
 /// Valida que un identificador sea un nombre semantico admisible.
 ///
