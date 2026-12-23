@@ -13,18 +13,18 @@ type Session struct {
 	InstrumentCode string `json:"instrument_code"`
 	Technician     string `json:"technician"`
 	// Datos administrativos del certificado: capturados, nunca inventados.
-	ClientName        string                 `json:"client_name"`
-	ClientAddress     string                 `json:"client_address"`
-	CertificateNumber string                 `json:"certificate_number"`
-	Details           map[string]string      `json:"details"`
-	Status            string                 `json:"status"`
+	ClientName        string            `json:"client_name"`
+	ClientAddress     string            `json:"client_address"`
+	CertificateNumber string            `json:"certificate_number"`
+	Details           map[string]string `json:"details"`
+	Status            string            `json:"status"`
 	// Revisión del metrólogo: identidad de la sesión autenticada, sellada
 	// una sola vez. El certificado sigue siendo borrador.
-	ReviewedBy string     `json:"reviewed_by,omitempty"`
-	ReviewedAt *time.Time `json:"reviewed_at,omitempty"`
-	Inputs            map[string]EngineValue `json:"inputs"`
-	CreatedAt         time.Time              `json:"created_at"`
-	UpdatedAt         time.Time              `json:"updated_at"`
+	ReviewedBy string                 `json:"reviewed_by,omitempty"`
+	ReviewedAt *time.Time             `json:"reviewed_at,omitempty"`
+	Inputs     map[string]EngineValue `json:"inputs"`
+	CreatedAt  time.Time              `json:"created_at"`
+	UpdatedAt  time.Time              `json:"updated_at"`
 }
 
 // RunKind distingue una calibración de una prueba de laboratorio.
