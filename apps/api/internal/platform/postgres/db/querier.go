@@ -11,6 +11,9 @@ import (
 )
 
 type Querier interface {
+	// Serializa el encadenamiento de la bitacora entre transacciones. El cerrojo
+	// consultivo se libera automaticamente al confirmar o revertir.
+	AcquireAuditChainLock(ctx context.Context) error
 	CountUsers(ctx context.Context) (int64, error)
 	CreateCertificateDraft(ctx context.Context, arg CreateCertificateDraftParams) (MetrocalCertificateDraft, error)
 	CreateFormField(ctx context.Context, arg CreateFormFieldParams) (MetrocalFormField, error)
@@ -24,6 +27,7 @@ type Querier interface {
 	DeleteFormFieldsBySection(ctx context.Context, sectionID pgtype.UUID) error
 	DeleteVariable(ctx context.Context, arg DeleteVariableParams) error
 	GetCertificateDraft(ctx context.Context, id pgtype.UUID) (MetrocalCertificateDraft, error)
+	GetCertificateDraftContent(ctx context.Context, id pgtype.UUID) (GetCertificateDraftContentRow, error)
 	GetCertificateProfile(ctx context.Context, arg GetCertificateProfileParams) (MetrocalCertificateProfile, error)
 	GetCurrentVersion(ctx context.Context, code string) (MetrocalMethodVersion, error)
 	// Devuelve el hash del ultimo evento registrado, base del encadenamiento.

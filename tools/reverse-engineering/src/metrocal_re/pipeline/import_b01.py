@@ -301,6 +301,15 @@ def _chain_scalars() -> list[tuple[str, str, str, str, str | None]]:
         ):
             cells.append((SHEET_KU, f"{letter}{row}", f"c_ku_e_{letter.lower()}{row}", role, None))
 
+    # Segunda tabla de resultados (filas 36-46): la conversion lb/kg que usan
+    # los perfiles de certificado ±ONA_lb&kg y +ONA_kg&lb. `W34` selecciona la
+    # unidad de la segunda tabla.
+    for row in range(36, 47):
+        for letter in "TUVWXY":
+            cells.append(
+                (SHEET_KU, f"{letter}{row}", f"c_ku_e_{letter.lower()}{row}", "intermediate", None)
+            )
+
     # CMC por fila (J: masa en g, L: curva polinomica, M: CMC escalonada).
     for row in CMC_ROWS:
         cells.append((SHEET_CMC, f"J{row}", f"c_cmc_j{row}", "intermediate", None))
@@ -341,6 +350,13 @@ CHAIN_INPUTS: tuple[tuple[str, str, str, str, str], ...] = (
     ("c_general_i11", "number", "Humedad relativa inicial, %.", SHEET_GEN, "I11"),
     ("c_general_i12", "number", "Humedad relativa final, %.", SHEET_GEN, "I12"),
     ("c_general_i16", "number", "Presion barometrica inicial, hPa.", SHEET_GEN, "I16"),
+    (
+        "c_ku_e_w34",
+        "text",
+        "Unidad de la segunda tabla de resultados (g o kg), para los perfiles lb&kg.",
+        SHEET_KU,
+        "W34",
+    ),
     ("c_general_i17", "number", "Presion barometrica final, hPa.", SHEET_GEN, "I17"),
 )
 

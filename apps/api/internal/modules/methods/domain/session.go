@@ -63,6 +63,8 @@ type CertificateDraft struct {
 	PDFBytes   int32     `json:"pdf_bytes"`
 	StorageKey string    `json:"storage_key,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
+	// PDFContent viaja solo al crear o descargar; nunca en listados.
+	PDFContent []byte `json:"-"`
 }
 
 // SessionRepository es el puerto de persistencia de sesiones y ejecuciones.
@@ -79,5 +81,6 @@ type SessionRepository interface {
 
 	CreateCertificateDraft(ctx context.Context, draft CertificateDraft) (CertificateDraft, error)
 	GetCertificateDraft(ctx context.Context, id string) (CertificateDraft, error)
+	GetCertificateDraftContent(ctx context.Context, id string) (CertificateDraft, error)
 	ListCertificateDrafts(ctx context.Context, runID string) ([]CertificateDraft, error)
 }

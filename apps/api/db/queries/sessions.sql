@@ -45,9 +45,16 @@ ORDER BY created_at DESC
 LIMIT @page_size;
 
 -- name: CreateCertificateDraft :one
-INSERT INTO metrocal.certificate_draft (run_id, profile, pdf_sha256, pdf_bytes, storage_key)
-VALUES (@run_id, @profile, @pdf_sha256, @pdf_bytes, @storage_key)
+INSERT INTO metrocal.certificate_draft (
+    run_id, profile, pdf_sha256, pdf_bytes, storage_key, pdf_content
+)
+VALUES (@run_id, @profile, @pdf_sha256, @pdf_bytes, @storage_key, @pdf_content)
 RETURNING *;
+
+-- name: GetCertificateDraftContent :one
+SELECT id, run_id, profile, pdf_sha256, pdf_bytes, pdf_content
+FROM metrocal.certificate_draft
+WHERE id = @id;
 
 -- name: GetCertificateDraft :one
 SELECT * FROM metrocal.certificate_draft WHERE id = @id;

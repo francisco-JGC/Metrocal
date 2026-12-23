@@ -286,16 +286,39 @@ código, con auditoría de identidad real en cada operación.
 - Arrastrar y soltar en los diseñadores (se reordena con botones).
 - Pruebas E2E automatizadas de interfaz (la verificación E2E fue por API).
 
-## Fase 3 — Validación matemática y equivalencia
+## Fase 3 — Validación matemática, funcional y cierre del piloto · **PARCIAL (evidencia completa; validación metrológica pendiente)**
 
-Depende de la fase 1. Comparación contra casos históricos aprobados,
-verificando por separado entradas, intermedios, resultados, unidades,
-incertidumbre, redondeos, valores formateados e información del certificado.
+Ejecutada el 23 de diciembre de 2026. Informes en `docs/validation/`.
 
-Tolerancias definidas resultado por resultado y aprobadas por el responsable
-metrológico. Una discrepancia crítica impide la aprobación.
+- **Equivalencia contra Microsoft Excel real** (16.108.3, automatizado sobre
+  copias con hash verificado): **13 de 14 casos del golden master con cero
+  diferencias** a 15 cifras significativas (límite de extracción de Excel);
+  el caso de 10 puntos diverge solo por un **defecto del libro original**
+  (su DISTINCT pierde el código del punto 8 → empuje omitido), documentado
+  como discrepancia nº 4 sin corregirse en silencio.
+- **Golden master**: 14 casos con identificador, hash de fuente, entradas,
+  esperado/obtenido, coordenadas, unidades, versiones y evidencia de
+  recálculo; motor de comparación con primera operación divergente.
+- **Certificados**: los 5 perfiles del original como configuración versionada
+  (decimales dinámicos `decim`, segunda tabla lb/kg importada de T36:Y46,
+  regla X21 de +ONA_kg); texto obligatorio corregido al literal exigido;
+  **PDF generado en servidor y descargado desde el navegador** con hash
+  verificado (sin scripts).
+- **E2E Playwright**: 15/15 — 5 escenarios (metrólogo, técnico, auditor,
+  certificados, método genérico) × Chromium escritorio/móvil y WebKit.
+- **Seguridad**: mutación+auditoría **atómicas** (transacción por contexto);
+  cadena de hashes serializada con `pg_advisory_xact_lock` (12 escrituras
+  concurrentes, 0 bifurcaciones); revisión completa con 4 hallazgos abiertos.
+- **Rendimiento**: motor p50 18 ms / API p50 67 ms / PDF p50 360 ms;
+  10 concurrentes sin errores; memoria por servicio documentada.
+- **Cobertura**: las 215 fórmulas pendientes clasificadas (solo `decim` y la
+  segunda tabla eran necesarias; importadas). UnidadPatron es derivada
+  (=UnidadEscala) en el original: anotado.
 
----
+**Estado declarado:** preparado para demostración y para revisión
+metrológica (con salvedades). **NO validado metrológicamente, NO autorizado
+para producción** — requieren aprobación expresa de Metrocal
+(`PILOT_READINESS.md`).
 
 ## Fase 4 — Backend empresarial y persistencia · **BASE IMPLEMENTADA**
 

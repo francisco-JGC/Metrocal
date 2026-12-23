@@ -64,6 +64,20 @@ services:
     restart: 'no'
     networks: [interna]
 
+  pdf:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/pdf.Dockerfile
+    restart: unless-stopped
+    environment:
+      PDF_INTERNAL_TOKEN: ${PDF_INTERNAL_TOKEN:-}
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:9300/healthz\")'"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    networks: [interna]
+
   engine:
     build:
       context: .
@@ -101,6 +115,8 @@ services:
       API_CORS_ALLOWED_ORIGINS: ${API_CORS_ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:5173}
       DATABASE_URL: ${DATABASE_URL}
       ENGINE_BASE_URL: http://engine:9090
+      PDF_BASE_URL: http://pdf:9300
+      PDF_INTERNAL_TOKEN: ${PDF_INTERNAL_TOKEN:-}
       ENGINE_INTERNAL_TOKEN: ${ENGINE_INTERNAL_TOKEN}
       SESSION_SIGNING_KEY: ${SESSION_SIGNING_KEY:?define SESSION_SIGNING_KEY en .env}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}

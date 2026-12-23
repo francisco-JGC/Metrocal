@@ -174,12 +174,13 @@ type FormSection struct {
 
 // Definition reúne todo lo que el motor necesita para ejecutar una versión.
 type Definition struct {
-	Method          Method           `json:"method"`
-	Version         Version          `json:"version"`
-	Variables       []Variable       `json:"variables"`
-	ReferenceTables []ReferenceTable `json:"reference_tables"`
-	Blocks          []Block          `json:"blocks"`
-	Sections        []FormSection    `json:"sections"`
+	Method              Method               `json:"method"`
+	Version             Version              `json:"version"`
+	Variables           []Variable           `json:"variables"`
+	ReferenceTables     []ReferenceTable     `json:"reference_tables"`
+	Blocks              []Block              `json:"blocks"`
+	Sections            []FormSection        `json:"sections"`
+	CertificateProfiles []CertificateProfile `json:"certificate_profiles"`
 }
 
 // variableKeyPattern replica la restricción del motor y de la base.
@@ -245,6 +246,15 @@ type CertificateBlock struct {
 	// Visibilidad condicional: la variable debe valer `equals`.
 	VisibleIfVariable string `json:"visible_if_variable,omitempty"`
 	VisibleIfEquals   string `json:"visible_if_equals,omitempty"`
+	// points_table: "secundaria" imprime la segunda tabla (filas 36-46 del
+	// original, conversion lb/kg); vacio o "primaria", la principal.
+	Rows string `json:"rows,omitempty"`
+	// Decimales dinamicos de la tabla por punto: base "decim" (la regla de
+	// kU(E)!G4: decimales de la resolucion d) mas los desplazamientos
+	// documentados por perfil. Solo presentacion; el valor no se altera.
+	DecimalsBase              string `json:"decimals_base,omitempty"`
+	ValueDecimalsOffset       *int32 `json:"value_decimals_offset,omitempty"`
+	UncertaintyDecimalsOffset *int32 `json:"uncertainty_decimals_offset,omitempty"`
 }
 
 // CertificateField vincula una variable del motor a una celda del documento.
@@ -254,7 +264,11 @@ type CertificateField struct {
 	// Decimales de presentacion; nil conserva el valor sin redondear. El
 	// redondeo es SOLO de presentacion: el valor persistido no se toca.
 	Decimals *int32 `json:"decimals,omitempty"`
-	Unit     string `json:"unit,omitempty"`
+	// Decimales dinamicos: "decim" mas el desplazamiento. Si esta presente,
+	// prevalece sobre `Decimals`.
+	DecimalsFrom   string `json:"decimals_from,omitempty"`
+	DecimalsOffset int32  `json:"decimals_offset,omitempty"`
+	Unit           string `json:"unit,omitempty"`
 }
 
 // CertificateProfile es la configuracion versionada de un certificado.
@@ -280,6 +294,17 @@ type AuditEntry struct {
 // actor la resuelve la infraestructura desde la sesion autenticada.
 type Auditor interface {
 	Record(ctx context.Context, entry AuditEntry) error
+}
+
+// PDFRenderer convierte un documento HTML en PDF.
+type PDFRenderer interface {
+	Render(ctx context.Context, html string) ([]byte, error)
+}
+
+// TransactionRunner ejecuta una funcion con atomicidad: la mutacion de
+// negocio y su evento de auditoria se confirman o se revierten juntos.
+type TransactionRunner interface {
+	InTransaction(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
 // EngineValue es un valor etiquetado tal como lo entiende el motor.

@@ -18,6 +18,7 @@ import (
 
 	"github.com/metrocal/platform/apps/api/internal/platform/httpx"
 	"github.com/metrocal/platform/apps/api/internal/platform/identity"
+	"github.com/metrocal/platform/apps/api/internal/platform/postgres"
 	db "github.com/metrocal/platform/apps/api/internal/platform/postgres/db"
 )
 
@@ -33,7 +34,7 @@ type Event struct {
 
 // Recorder persiste eventos con encadenamiento por hash.
 type Recorder struct {
-	queries *db.Queries
+	pool *pgxpool.Pool
 	// El encadenamiento exige serializar las escrituras del proceso; entre
 	// procesos el ultimo hash se relee de la base en cada insercion.
 	mutex sync.Mutex
@@ -41,7 +42,7 @@ type Recorder struct {
 
 // NewRecorder construye el grabador sobre el pool compartido.
 func NewRecorder(pool *pgxpool.Pool) *Recorder {
-	return &Recorder{queries: db.New(pool)}
+	return &Recorder{pool: pool}
 }
 
 // Record escribe el evento tomando la identidad REAL del contexto de la
@@ -63,7 +64,15 @@ func (r *Recorder) Record(ctx context.Context, event Event) error {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 
-	previous, err := r.queries.GetLastAuditHash(ctx)
+	// El encadenamiento exige serializar tambien ENTRE transacciones: dos
+	// transacciones concurrentes leerian el mismo ultimo hash y bifurcarian
+	// la cadena. El advisory lock transaccional se mantiene hasta el commit.
+	querier := postgres.Querier(ctx, r.pool)
+	if err := querier.AcquireAuditChainLock(ctx); err != nil {
+		return fmt.Errorf("no fue posible serializar la cadena de auditoria: %w", err)
+	}
+
+	previous, err := querier.GetLastAuditHash(ctx)
 	if err != nil && err != pgx.ErrNoRows {
 		return fmt.Errorf("no fue posible leer la cadena de auditoria: %w", err)
 	}
@@ -78,7 +87,7 @@ func (r *Recorder) Record(ctx context.Context, event Event) error {
 	digest.Write([]byte(correlation))
 	digest.Write(payload)
 
-	_, err = r.queries.InsertAuditEvent(ctx, db.InsertAuditEventParams{
+	_, err = querier.InsertAuditEvent(ctx, db.InsertAuditEventParams{
 		ActorID:       actorID,
 		ActorLabel:    actorLabel,
 		Action:        event.Action,

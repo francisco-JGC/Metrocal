@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query
 import { apiRequest } from '@/lib/api-client';
 import type {
   Block,
+  CertificateDraft,
   CertificateProfile,
   Definition,
   DependencyImpact,
@@ -183,6 +184,34 @@ export function useUpsertCertificateProfile(versionId: string) {
       void queryClient.invalidateQueries({
         queryKey: ['versions', versionId, 'certificate-profiles'],
       });
+    },
+  });
+}
+
+/** Borradores de certificado de una ejecución. */
+export function certificateDraftsQuery(runId: string) {
+  return queryOptions({
+    queryKey: ['runs', runId, 'certificate-drafts'] as const,
+    queryFn: ({ signal }) =>
+      apiRequest<Collection<CertificateDraft>>(`/v1/runs/${runId}/certificate-drafts`, {
+        signal,
+      }),
+    enabled: runId.length > 0,
+  });
+}
+
+/** Genera el PDF del certificado en el servidor y lo persiste con su hash. */
+export function useGenerateCertificatePDF(runId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (profile: string) =>
+      apiRequest<CertificateDraft>(`/v1/runs/${runId}/certificate-drafts/generate`, {
+        method: 'POST',
+        body: { profile },
+        timeoutMs: 120_000,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['runs', runId, 'certificate-drafts'] });
     },
   });
 }

@@ -38,6 +38,37 @@ type RenderedBlock struct {
 	Points []PointRow
 }
 
+// resolutionDecimals reproduce la regla `decim` del original (kU(E)!G4):
+// numero de decimales de la resolucion d del instrumento tal como se
+// escribe en decimal. Es una regla de PRESENTACION, nunca de calculo.
+func resolutionDecimals(run domain.Run) int32 {
+	value, found := run.Inputs["c_calibracion_c16"]
+	if !found || value.Kind != "number" {
+		return 0
+	}
+	resolution, ok := value.Value.(float64)
+	if !ok || resolution <= 0 {
+		return 0
+	}
+	text := strconv.FormatFloat(resolution, 'f', -1, 64)
+	if _, decimals, found := strings.Cut(text, "."); found {
+		return int32(len(decimals))
+	}
+	return 0
+}
+
+// fieldDecimals resuelve los decimales efectivos de un campo del perfil.
+func fieldDecimals(field domain.CertificateField, decim int32) *int32 {
+	if field.DecimalsFrom == "decim" {
+		effective := decim + field.DecimalsOffset
+		if effective < 0 {
+			effective = 0
+		}
+		return &effective
+	}
+	return field.Decimals
+}
+
 // formatValue aplica el formato de presentacion declarado en el perfil.
 //
 // El redondeo es SOLO de presentacion: el valor persistido de la ejecucion
@@ -102,6 +133,7 @@ func BuildProfile(
 		Status:     run.Status,
 	}
 
+	decim := resolutionDecimals(run)
 	for _, block := range profile.Blocks {
 		if !visible(run, block) {
 			continue
@@ -112,7 +144,7 @@ func BuildProfile(
 			for _, field := range block.Fields {
 				var row Row
 				if value, found := lookup(run, field.Variable); found {
-					text, state := formatValue(value, field.Decimals)
+					text, state := formatValue(value, fieldDecimals(field, decim))
 					unit := field.Unit
 					if unit == "" {
 						unit = units[field.Variable]
@@ -123,10 +155,40 @@ func BuildProfile(
 				}
 				rendered.Rows = append(rendered.Rows, row)
 			}
+		case "session_info":
+			// Datos administrativos de la calibracion: proceden de la sesion
+			// capturada, jamas se inventan. Sin sesion, el bloque lo dice.
+			if session != nil {
+				rendered.Rows = []Row{
+					{Variable: "Referencia", Value: session.Reference, State: "capturado"},
+					{Variable: "Instrumento", Value: session.InstrumentCode, State: "capturado"},
+					{Variable: "Técnico", Value: session.Technician, State: "capturado"},
+				}
+			} else {
+				rendered.Text = "Ejecución de laboratorio sin sesión de calibración asociada."
+			}
 		case "results_table":
 			rendered.Rows, _ = rows(run.Results, units)
 		case "points_table":
-			rendered.Points = pointRows(run.Intermediate)
+			first, last := 21, 31
+			if block.Rows == "secundaria" {
+				first, last = 36, 46
+			}
+			var valueDecimals, uncertaintyDecimals *int32
+			if block.DecimalsBase == "decim" {
+				value := decim
+				if block.ValueDecimalsOffset != nil {
+					value += *block.ValueDecimalsOffset
+				}
+				uncertainty := decim
+				if block.UncertaintyDecimalsOffset != nil {
+					uncertainty += *block.UncertaintyDecimalsOffset
+				}
+				valueDecimals, uncertaintyDecimals = &value, &uncertainty
+			}
+			rendered.Points = pointRowsFormatted(
+				run.Intermediate, first, last, valueDecimals, uncertaintyDecimals,
+			)
 		case "header", "text", "note", "footer":
 			// Solo titulo y texto.
 		default:
@@ -134,9 +196,6 @@ func BuildProfile(
 			rendered.Text = fmt.Sprintf("(bloque de tipo desconocido: %q)", block.Type)
 		}
 		data.Blocks = append(data.Blocks, rendered)
-	}
-	if session != nil {
-		_ = session
 	}
 	return data
 }

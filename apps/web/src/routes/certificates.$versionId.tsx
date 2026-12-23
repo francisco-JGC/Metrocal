@@ -8,9 +8,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  certificateDraftsQuery,
   certificateProfilesQuery,
   definitionQuery,
   runsQuery,
+  useGenerateCertificatePDF,
   useUpsertCertificateProfile,
 } from '@/features/methods/api/methods.queries';
 import { engineKey } from '@/features/methods/api/engine-values';
@@ -49,6 +51,11 @@ function CertificateDesignerPage() {
   const save = useUpsertCertificateProfile(versionId);
   const session = useSession();
   const [draft, setDraft] = useState<CertificateProfile | null>(null);
+  const [selectedRun, setSelectedRun] = useState('');
+  const [selectedProfile, setSelectedProfile] = useState('');
+  const effectiveRun = selectedRun || runs.data?.items[0]?.id || '';
+  const drafts = useQuery(certificateDraftsQuery(effectiveRun));
+  const generate = useGenerateCertificatePDF(effectiveRun);
 
   if (!definition) return <p className="text-muted-foreground text-sm">Cargando…</p>;
 
@@ -149,6 +156,97 @@ function CertificateDesignerPage() {
               Nuevo perfil
             </Button>
           ) : null}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Generar y descargar PDF</CardTitle>
+          <CardDescription>
+            El PDF se genera en el servidor desde la ejecución seleccionada, se persiste
+            con su hash SHA-256 y se descarga desde el navegador. Siempre en calidad de
+            borrador.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Ejecución"
+              className="border-input bg-background h-9 rounded-md border px-2 text-xs"
+              value={effectiveRun}
+              onChange={(event) => setSelectedRun(event.target.value)}
+            >
+              {(runs.data?.items ?? []).map((run) => (
+                <option key={run.id} value={run.id}>
+                  {run.created_at.slice(0, 19).replace('T', ' ')} · {run.id.slice(0, 8)} ·{' '}
+                  {run.status}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Perfil del certificado"
+              className="border-input bg-background h-9 rounded-md border px-2 text-xs"
+              value={selectedProfile}
+              onChange={(event) => setSelectedProfile(event.target.value)}
+            >
+              <option value="">perfil genérico</option>
+              {(profiles.data?.items ?? []).map((profile) => (
+                <option key={profile.name} value={profile.name}>
+                  {profile.name}
+                </option>
+              ))}
+            </select>
+            <Button
+              size="sm"
+              onClick={() => generate.mutate(selectedProfile)}
+              disabled={generate.isPending || !effectiveRun || !session.canOperate}
+            >
+              {generate.isPending ? 'Generando…' : 'Generar PDF'}
+            </Button>
+            {effectiveRun ? (
+              <Button size="sm" variant="outline" asChild>
+                <a
+                  href={`${env.VITE_API_BASE_URL}/v1/runs/${effectiveRun}/certificate${selectedProfile ? `?profile=${encodeURIComponent(selectedProfile)}` : ''}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <Eye aria-hidden className="size-4" />
+                  Previsualizar
+                </a>
+              </Button>
+            ) : null}
+          </div>
+          {generate.isError ? (
+            <p role="alert" className="text-destructive text-xs">
+              {String(generate.error)}
+            </p>
+          ) : null}
+          <ul className="space-y-1 text-sm">
+            {(drafts.data?.items ?? []).map((item) => (
+              <li key={item.id} className="flex flex-wrap items-center gap-2">
+                <Badge variant="destructive">BORRADOR</Badge>
+                <span className="font-mono text-xs">{item.profile}</span>
+                <span className="text-muted-foreground text-xs">
+                  {item.created_at.slice(0, 19).replace('T', ' ')} ·{' '}
+                  {(item.pdf_bytes / 1024).toFixed(0)} KiB · sha256{' '}
+                  {item.pdf_sha256.slice(0, 12)}…
+                </span>
+                <Button size="sm" variant="outline" asChild>
+                  <a
+                    href={`${env.VITE_API_BASE_URL}/v1/certificate-drafts/${item.id}/pdf`}
+                    download
+                  >
+                    Descargar PDF
+                  </a>
+                </Button>
+              </li>
+            ))}
+            {drafts.data && drafts.data.items.length === 0 ? (
+              <li className="text-muted-foreground text-xs">
+                Esta ejecución aún no tiene PDF generados.
+              </li>
+            ) : null}
+          </ul>
         </CardContent>
       </Card>
 

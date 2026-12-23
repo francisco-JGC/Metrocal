@@ -23,12 +23,14 @@ import (
 	methodsaudit "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/auditadapter"
 	methodsengine "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/engineadapter"
 	methodshttp "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/httpadapter"
+	methodspdf "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/pdfadapter"
 	methodspg "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/postgresadapter"
 	methodsapp "github.com/metrocal/platform/apps/api/internal/modules/methods/app"
 	"github.com/metrocal/platform/apps/api/internal/platform/audit"
 	"github.com/metrocal/platform/apps/api/internal/platform/config"
 	"github.com/metrocal/platform/apps/api/internal/platform/engine"
 	"github.com/metrocal/platform/apps/api/internal/platform/httpx"
+	"github.com/metrocal/platform/apps/api/internal/platform/pdf"
 	"github.com/metrocal/platform/apps/api/internal/platform/postgres"
 )
 
@@ -74,6 +76,8 @@ func NewRouter(deps Dependencies) http.Handler {
 		repository,
 		methodsengine.NewAdapter(deps.Engine),
 		methodsaudit.NewAuditor(audit.NewRecorder(deps.Pool)),
+		repository,
+		methodspdf.NewRenderer(pdf.NewClient(deps.Config.PDF.BaseURL, deps.Config.PDF.Token)),
 	)
 	r.Group(func(r chi.Router) {
 		r.Use(authHandler.Middleware)

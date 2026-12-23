@@ -34,6 +34,7 @@ type Config struct {
 	HTTP     HTTPConfig
 	Database DatabaseConfig
 	Engine   EngineConfig
+	PDF      PDFConfig
 	Session  SessionConfig
 }
 
@@ -64,6 +65,12 @@ type EngineConfig struct {
 	BaseURL string
 	Token   string
 	Timeout time.Duration
+}
+
+// PDFConfig describe el servicio interno de conversion a PDF.
+type PDFConfig struct {
+	BaseURL string
+	Token   string
 }
 
 // SessionConfig describe la gestion de sesiones.
@@ -100,6 +107,10 @@ func Load() (Config, error) {
 			BaseURL: env("ENGINE_BASE_URL", "http://engine:9090"),
 			Token:   os.Getenv("ENGINE_INTERNAL_TOKEN"),
 			Timeout: envDuration("ENGINE_REQUEST_TIMEOUT", 30*time.Second),
+		},
+		PDF: PDFConfig{
+			BaseURL: env("PDF_BASE_URL", "http://pdf:9300"),
+			Token:   os.Getenv("PDF_INTERNAL_TOKEN"),
 		},
 		Session: SessionConfig{
 			SigningKey:   os.Getenv("SESSION_SIGNING_KEY"),

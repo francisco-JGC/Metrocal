@@ -25,7 +25,12 @@ export const sessionQuery = queryOptions({
     }
   },
   staleTime: 60_000,
-  retry: false,
+  // Un 401 ya se tradujo a null; cualquier otro error (limite de tasa, red)
+  // es transitorio y se reintenta: NO significa "sin sesion". Mientras el
+  // error persista, se vuelve a intentar periodicamente para no dejar la
+  // pantalla en "verificando" sin salida.
+  retry: 3,
+  refetchInterval: (query) => (query.state.status === 'error' ? 4000 : false),
 });
 
 /** Inicio de sesión: la cookie HttpOnly la gestiona el navegador. */

@@ -74,7 +74,7 @@ func (r *Repository) CreateSession(ctx context.Context, session domain.Session) 
 	if err != nil {
 		return domain.Session{}, err
 	}
-	row, err := r.queries.CreateSession(ctx, db.CreateSessionParams{
+	row, err := r.q(ctx).CreateSession(ctx, db.CreateSessionParams{
 		VersionID:      versionID,
 		Reference:      session.Reference,
 		InstrumentCode: session.InstrumentCode,
@@ -93,7 +93,7 @@ func (r *Repository) GetSession(ctx context.Context, id string) (domain.Session,
 	if err != nil {
 		return domain.Session{}, err
 	}
-	row, err := r.queries.GetSession(ctx, parsed)
+	row, err := r.q(ctx).GetSession(ctx, parsed)
 	if err != nil {
 		return domain.Session{}, translate(err)
 	}
@@ -102,7 +102,7 @@ func (r *Repository) GetSession(ctx context.Context, id string) (domain.Session,
 
 // ListSessions devuelve las sesiones más recientes.
 func (r *Repository) ListSessions(ctx context.Context, limit, offset int32) ([]domain.Session, error) {
-	rows, err := r.queries.ListSessions(ctx, db.ListSessionsParams{PageSize: limit, PageOffset: offset})
+	rows, err := r.q(ctx).ListSessions(ctx, db.ListSessionsParams{PageSize: limit, PageOffset: offset})
 	if err != nil {
 		return nil, translate(err)
 	}
@@ -125,7 +125,7 @@ func (r *Repository) SaveInputs(
 	if err != nil {
 		return domain.Session{}, err
 	}
-	row, err := r.queries.UpdateSessionInputs(ctx, db.UpdateSessionInputsParams{
+	row, err := r.q(ctx).UpdateSessionInputs(ctx, db.UpdateSessionInputsParams{
 		ID: parsed, Inputs: encoded, Status: status,
 	})
 	if err != nil {
@@ -190,7 +190,7 @@ func (r *Repository) CreateRun(ctx context.Context, run domain.Run) (domain.Run,
 		params.ErrorDetail = detail
 	}
 
-	row, err := r.queries.CreateRun(ctx, params)
+	row, err := r.q(ctx).CreateRun(ctx, params)
 	if err != nil {
 		return domain.Run{}, translate(err)
 	}
@@ -203,7 +203,7 @@ func (r *Repository) GetRun(ctx context.Context, id string) (domain.Run, error) 
 	if err != nil {
 		return domain.Run{}, err
 	}
-	row, err := r.queries.GetRun(ctx, parsed)
+	row, err := r.q(ctx).GetRun(ctx, parsed)
 	if err != nil {
 		return domain.Run{}, translate(err)
 	}
@@ -216,7 +216,7 @@ func (r *Repository) ListRunsBySession(ctx context.Context, sessionID string) ([
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.queries.ListRunsBySession(ctx, parsed)
+	rows, err := r.q(ctx).ListRunsBySession(ctx, parsed)
 	if err != nil {
 		return nil, translate(err)
 	}
@@ -233,7 +233,7 @@ func (r *Repository) ListRunsByVersion(ctx context.Context, versionID string, li
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.queries.ListRunsByVersion(ctx, db.ListRunsByVersionParams{
+	rows, err := r.q(ctx).ListRunsByVersion(ctx, db.ListRunsByVersionParams{
 		VersionID: parsed, PageSize: limit,
 	})
 	if err != nil {
@@ -267,12 +267,13 @@ func (r *Repository) CreateCertificateDraft(
 	if err != nil {
 		return domain.CertificateDraft{}, err
 	}
-	row, err := r.queries.CreateCertificateDraft(ctx, db.CreateCertificateDraftParams{
+	row, err := r.q(ctx).CreateCertificateDraft(ctx, db.CreateCertificateDraftParams{
 		RunID:      runID,
 		Profile:    draft.Profile,
 		PdfSha256:  optional(draft.PDFSHA256),
 		PdfBytes:   draft.PDFBytes,
 		StorageKey: optional(draft.StorageKey),
+		PdfContent: draft.PDFContent,
 	})
 	if err != nil {
 		return domain.CertificateDraft{}, translate(err)
@@ -286,11 +287,36 @@ func (r *Repository) GetCertificateDraft(ctx context.Context, id string) (domain
 	if err != nil {
 		return domain.CertificateDraft{}, err
 	}
-	row, err := r.queries.GetCertificateDraft(ctx, parsed)
+	row, err := r.q(ctx).GetCertificateDraft(ctx, parsed)
 	if err != nil {
 		return domain.CertificateDraft{}, translate(err)
 	}
 	return toDraft(row), nil
+}
+
+// GetCertificateDraftContent devuelve un borrador CON su PDF.
+func (r *Repository) GetCertificateDraftContent(
+	ctx context.Context, id string,
+) (domain.CertificateDraft, error) {
+	parsed, err := uuid(id)
+	if err != nil {
+		return domain.CertificateDraft{}, err
+	}
+	row, err := r.q(ctx).GetCertificateDraftContent(ctx, parsed)
+	if err != nil {
+		return domain.CertificateDraft{}, translate(err)
+	}
+	draft := domain.CertificateDraft{
+		ID:         uuidString(row.ID),
+		RunID:      uuidString(row.RunID),
+		Profile:    row.Profile,
+		PDFBytes:   row.PdfBytes,
+		PDFContent: row.PdfContent,
+	}
+	if row.PdfSha256 != nil {
+		draft.PDFSHA256 = *row.PdfSha256
+	}
+	return draft, nil
 }
 
 // ListCertificateDrafts devuelve los borradores de una ejecución.
@@ -299,7 +325,7 @@ func (r *Repository) ListCertificateDrafts(ctx context.Context, runID string) ([
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.queries.ListCertificateDraftsByRun(ctx, parsed)
+	rows, err := r.q(ctx).ListCertificateDraftsByRun(ctx, parsed)
 	if err != nil {
 		return nil, translate(err)
 	}

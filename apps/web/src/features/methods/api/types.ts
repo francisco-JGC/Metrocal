@@ -156,6 +156,17 @@ export interface CertificateProfile {
   blocks: CertificateBlock[];
 }
 
+/** Borrador de certificado persistido (siempre `official: false`). */
+export interface CertificateDraft {
+  id: string;
+  run_id: string;
+  profile: string;
+  official: boolean;
+  pdf_sha256: string;
+  pdf_bytes: number;
+  created_at: string;
+}
+
 /** Resultado de probar una fórmula con datos de ejemplo. */
 export interface FormulaPreview {
   status: string;

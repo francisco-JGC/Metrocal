@@ -56,6 +56,9 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Put("/{id}/sections", h.upsertSection)
 		r.Get("/{id}/runs", h.listRuns)
 	})
+	r.Route("/v1/certificate-drafts", func(r chi.Router) {
+		r.Get("/{id}/pdf", h.downloadCertificatePDF)
+	})
 	r.Route("/v1/sessions", func(r chi.Router) {
 		r.Get("/", h.listSessions)
 		r.Post("/", h.createSession)
@@ -69,6 +72,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Get("/compare", h.compare)
 		r.Get("/{id}/certificate", h.certificateHTML)
 		r.Get("/{id}/export", h.exportRun)
+		r.Post("/{id}/certificate-drafts/generate", h.generateCertificatePDF)
 		r.Get("/{id}/certificate-drafts", h.listDrafts)
 		r.Post("/{id}/certificate-drafts", h.registerDraft)
 	})
@@ -285,6 +289,40 @@ func (h *Handler) deleteBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, r, http.StatusOK, map[string]string{"status": "bloque eliminado"})
+}
+
+func (h *Handler) generateCertificatePDF(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Profile string `json:"profile"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	draft, err := h.service.GenerateCertificatePDF(r.Context(), chi.URLParam(r, "id"), body.Profile)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusCreated, draft)
+}
+
+func (h *Handler) downloadCertificatePDF(w http.ResponseWriter, r *http.Request) {
+	draft, err := h.service.CertificateDraftPDF(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if len(draft.PDFContent) == 0 {
+		httpx.WriteProblem(w, r, http.StatusNotFound, "sin_contenido",
+			"este borrador no tiene PDF persistido (registrado por el flujo antiguo)")
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition",
+		`attachment; filename="borrador-`+draft.RunID[:8]+`-`+draft.Profile+`.pdf"`)
+	w.Header().Set("X-Content-Sha256", draft.PDFSHA256)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(draft.PDFContent)
 }
 
 func (h *Handler) exportRun(w http.ResponseWriter, r *http.Request) {

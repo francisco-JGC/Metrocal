@@ -7,7 +7,9 @@ export function useSession() {
   const user: SessionUser | null = query.data ?? null;
   return {
     user,
-    loading: query.isPending,
+    // Mientras se verifica O si fallo por algo distinto de un 401 (p. ej.
+    // limite de tasa), NO se concluye "sin sesion": se sigue esperando.
+    loading: query.isPending || (query.isError && query.data === undefined),
     /** Puede editar métodos: configurar variables, bloques y tablas. */
     canConfigure: user?.role === 'admin' || user?.role === 'metrologo',
     /** Puede capturar y ejecutar calibraciones. */

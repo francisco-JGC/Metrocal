@@ -39,6 +39,7 @@
     "zod": "^4.1.12"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.1.16",
     "@tanstack/react-query-devtools": "^5.90.21",
     "@tanstack/router-plugin": "^1.135.2",

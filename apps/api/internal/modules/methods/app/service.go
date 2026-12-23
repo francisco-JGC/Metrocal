@@ -4,6 +4,8 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -19,6 +21,8 @@ type Service struct {
 	sessions   domain.SessionRepository
 	engine     domain.Engine
 	auditor    domain.Auditor
+	tx         domain.TransactionRunner
+	pdf        domain.PDFRenderer
 }
 
 // NewService construye el caso de uso con sus dependencias inyectadas.
@@ -27,8 +31,24 @@ func NewService(
 	sessions domain.SessionRepository,
 	engine domain.Engine,
 	auditor domain.Auditor,
+	tx domain.TransactionRunner,
+	pdfRenderer domain.PDFRenderer,
 ) *Service {
-	return &Service{repository: repository, sessions: sessions, engine: engine, auditor: auditor}
+	return &Service{
+		repository: repository,
+		sessions:   sessions,
+		engine:     engine,
+		auditor:    auditor,
+		tx:         tx,
+		pdf:        pdfRenderer,
+	}
+}
+
+// atomic ejecuta una mutacion y su auditoria en una unica transaccion: o se
+// confirman juntas o se revierten juntas. Un cambio sin rastro, o un rastro
+// sin cambio, son igual de inaceptables.
+func (s *Service) atomic(ctx context.Context, fn func(ctx context.Context) error) error {
+	return s.tx.InTransaction(ctx, fn)
 }
 
 // audit registra la accion en la bitacora append-only. Si el registro falla,
@@ -68,12 +88,17 @@ func (s *Service) CreateMethod(ctx context.Context, code, name, description stri
 	if existing, err := s.repository.GetMethodByCode(ctx, code); err == nil {
 		return existing, nil
 	}
-	method, err := s.repository.CreateMethod(ctx, code, name, description)
+	var method domain.Method
+	err := s.atomic(ctx, func(ctx context.Context) error {
+		var err error
+		method, err = s.repository.CreateMethod(ctx, code, name, description)
+		if err != nil {
+			return err
+		}
+		return s.audit(ctx, "method.create", "method", method.ID,
+			map[string]any{"code": code, "name": name})
+	})
 	if err != nil {
-		return domain.Method{}, err
-	}
-	if err := s.audit(ctx, "method.create", "method", method.ID,
-		map[string]any{"code": code, "name": name}); err != nil {
 		return domain.Method{}, err
 	}
 	return method, nil
@@ -117,13 +142,18 @@ func (s *Service) GetDefinition(ctx context.Context, versionID string) (domain.D
 	if err != nil {
 		return domain.Definition{}, err
 	}
+	profiles, err := s.repository.ListCertificateProfiles(ctx, versionID)
+	if err != nil {
+		return domain.Definition{}, err
+	}
 	return domain.Definition{
-		Method:          method,
-		Version:         version,
-		Variables:       variables,
-		ReferenceTables: tables,
-		Blocks:          blocks,
-		Sections:        sections,
+		Method:              method,
+		Version:             version,
+		Variables:           variables,
+		ReferenceTables:     tables,
+		Blocks:              blocks,
+		Sections:            sections,
+		CertificateProfiles: profiles,
 	}, nil
 }
 
@@ -137,12 +167,17 @@ func (s *Service) CreateDraftVersion(
 	if policy == nil {
 		policy = map[string]any{"id": "binary64-sin-redondeo-intermedio-v1"}
 	}
-	created, err := s.repository.CreateVersion(ctx, methodID, label, policy, notes)
+	var created domain.Version
+	err := s.atomic(ctx, func(ctx context.Context) error {
+		var err error
+		created, err = s.repository.CreateVersion(ctx, methodID, label, policy, notes)
+		if err != nil {
+			return err
+		}
+		return s.audit(ctx, "method_version.create", "method_version", created.ID,
+			map[string]any{"method_id": methodID, "label": label})
+	})
 	if err != nil {
-		return domain.Version{}, err
-	}
-	if err := s.audit(ctx, "method_version.create", "method_version", created.ID,
-		map[string]any{"method_id": methodID, "label": label}); err != nil {
 		return domain.Version{}, err
 	}
 	return created, nil
@@ -158,34 +193,44 @@ func (s *Service) CloneVersion(
 	if err != nil {
 		return domain.Version{}, err
 	}
-	created, err := s.repository.CreateVersion(
-		ctx, source.Version.MethodID, label, source.Version.NumericPolicy, notes,
-	)
+	var created domain.Version
+	err = s.atomic(ctx, func(ctx context.Context) error {
+		var err error
+		created, err = s.repository.CreateVersion(
+			ctx, source.Version.MethodID, label, source.Version.NumericPolicy, notes,
+		)
+		if err != nil {
+			return err
+		}
+		for _, variable := range source.Variables {
+			if _, err := s.repository.UpsertVariable(ctx, created.ID, variable); err != nil {
+				return err
+			}
+		}
+		for _, table := range source.ReferenceTables {
+			if _, err := s.repository.UpsertReferenceTable(ctx, created.ID, table); err != nil {
+				return err
+			}
+		}
+		for _, block := range source.Blocks {
+			if _, err := s.repository.UpsertBlock(ctx, created.ID, block); err != nil {
+				return err
+			}
+		}
+		for _, section := range source.Sections {
+			if _, err := s.repository.UpsertSection(ctx, created.ID, section); err != nil {
+				return err
+			}
+		}
+		for _, profile := range source.CertificateProfiles {
+			if _, err := s.repository.UpsertCertificateProfile(ctx, created.ID, profile); err != nil {
+				return err
+			}
+		}
+		return s.audit(ctx, "method_version.clone", "method_version", created.ID,
+			map[string]any{"from_version_id": sourceVersionID, "label": label})
+	})
 	if err != nil {
-		return domain.Version{}, err
-	}
-	for _, variable := range source.Variables {
-		if _, err := s.repository.UpsertVariable(ctx, created.ID, variable); err != nil {
-			return domain.Version{}, err
-		}
-	}
-	for _, table := range source.ReferenceTables {
-		if _, err := s.repository.UpsertReferenceTable(ctx, created.ID, table); err != nil {
-			return domain.Version{}, err
-		}
-	}
-	for _, block := range source.Blocks {
-		if _, err := s.repository.UpsertBlock(ctx, created.ID, block); err != nil {
-			return domain.Version{}, err
-		}
-	}
-	for _, section := range source.Sections {
-		if _, err := s.repository.UpsertSection(ctx, created.ID, section); err != nil {
-			return domain.Version{}, err
-		}
-	}
-	if err := s.audit(ctx, "method_version.clone", "method_version", created.ID,
-		map[string]any{"from_version_id": sourceVersionID, "label": label}); err != nil {
 		return domain.Version{}, err
 	}
 	return created, nil
@@ -195,12 +240,17 @@ func (s *Service) CloneVersion(
 func (s *Service) SetVersionStatus(
 	ctx context.Context, versionID string, status domain.VersionStatus, actor string, expected int32,
 ) (domain.Version, error) {
-	updated, err := s.repository.SetVersionStatus(ctx, versionID, status, actor, expected)
+	var updated domain.Version
+	err := s.atomic(ctx, func(ctx context.Context) error {
+		var err error
+		updated, err = s.repository.SetVersionStatus(ctx, versionID, status, actor, expected)
+		if err != nil {
+			return err
+		}
+		return s.audit(ctx, "method_version.set_status", "method_version", versionID,
+			map[string]any{"after": status})
+	})
 	if err != nil {
-		return domain.Version{}, err
-	}
-	if err := s.audit(ctx, "method_version.set_status", "method_version", versionID,
-		map[string]any{"after": status}); err != nil {
 		return domain.Version{}, err
 	}
 	return updated, nil
@@ -248,22 +298,27 @@ func (s *Service) UpsertVariable(
 			}
 		}
 	}
-	stored, err := s.repository.UpsertVariable(ctx, versionID, variable)
+	var stored domain.Variable
+	err := s.atomic(ctx, func(ctx context.Context) error {
+		var err error
+		stored, err = s.repository.UpsertVariable(ctx, versionID, variable)
+		if err != nil {
+			return err
+		}
+		action := "variable.create"
+		payload := map[string]any{
+			"version_id": versionID,
+			"block":      stored.BlockName,
+			"key":        stored.Key,
+			"after":      map[string]any{"formula": stored.Formula, "role": stored.Role, "unit": stored.Unit},
+		}
+		if before != nil {
+			action = "variable.update"
+			payload["before"] = map[string]any{"formula": before.Formula, "role": before.Role, "unit": before.Unit}
+		}
+		return s.audit(ctx, action, "method_variable", versionID+"/"+qualifiedKey(stored), payload)
+	})
 	if err != nil {
-		return domain.Variable{}, err
-	}
-	action := "variable.create"
-	payload := map[string]any{
-		"version_id": versionID,
-		"block":      stored.BlockName,
-		"key":        stored.Key,
-		"after":      map[string]any{"formula": stored.Formula, "role": stored.Role, "unit": stored.Unit},
-	}
-	if before != nil {
-		action = "variable.update"
-		payload["before"] = map[string]any{"formula": before.Formula, "role": before.Role, "unit": before.Unit}
-	}
-	if err := s.audit(ctx, action, "method_variable", versionID+"/"+qualifiedKey(stored), payload); err != nil {
 		return domain.Variable{}, err
 	}
 	return stored, nil
@@ -365,11 +420,13 @@ func (s *Service) DeleteVariable(ctx context.Context, versionID, blockName, key 
 	if len(impact.UsedBy) > 0 {
 		return fmt.Errorf("%w: %s", domain.ErrVariableInUse, strings.Join(impact.UsedBy, ", "))
 	}
-	if err := s.repository.DeleteVariable(ctx, versionID, blockName, key); err != nil {
-		return err
-	}
-	return s.audit(ctx, "variable.delete", "method_variable", versionID+"/"+blockName+"/"+key,
-		map[string]any{"version_id": versionID, "block": blockName, "key": key})
+	return s.atomic(ctx, func(ctx context.Context) error {
+		if err := s.repository.DeleteVariable(ctx, versionID, blockName, key); err != nil {
+			return err
+		}
+		return s.audit(ctx, "variable.delete", "method_variable", versionID+"/"+blockName+"/"+key,
+			map[string]any{"version_id": versionID, "block": blockName, "key": key})
+	})
 }
 
 // UpsertBlock guarda un bloque repetible de una versión en borrador.
@@ -382,12 +439,17 @@ func (s *Service) UpsertBlock(
 	if err := domain.ValidateVariableKey(block.Name); err != nil {
 		return domain.Block{}, fmt.Errorf("%w: %q", err, block.Name)
 	}
-	stored, err := s.repository.UpsertBlock(ctx, versionID, block)
+	var stored domain.Block
+	err := s.atomic(ctx, func(ctx context.Context) error {
+		var err error
+		stored, err = s.repository.UpsertBlock(ctx, versionID, block)
+		if err != nil {
+			return err
+		}
+		return s.audit(ctx, "block.upsert", "method_block", versionID+"/"+stored.Name,
+			map[string]any{"version_id": versionID, "after": stored})
+	})
 	if err != nil {
-		return domain.Block{}, err
-	}
-	if err := s.audit(ctx, "block.upsert", "method_block", versionID+"/"+stored.Name,
-		map[string]any{"version_id": versionID, "after": stored}); err != nil {
 		return domain.Block{}, err
 	}
 	return stored, nil
@@ -427,16 +489,18 @@ func (s *Service) DeleteBlock(ctx context.Context, versionID, name string) error
 	if len(blocking) > 0 {
 		return fmt.Errorf("%w: %s", domain.ErrVariableInUse, strings.Join(blocking, ", "))
 	}
-	for _, column := range columns {
-		if err := s.repository.DeleteVariable(ctx, versionID, name, column.Key); err != nil {
+	return s.atomic(ctx, func(ctx context.Context) error {
+		for _, column := range columns {
+			if err := s.repository.DeleteVariable(ctx, versionID, name, column.Key); err != nil {
+				return err
+			}
+		}
+		if err := s.repository.DeleteBlock(ctx, versionID, name); err != nil {
 			return err
 		}
-	}
-	if err := s.repository.DeleteBlock(ctx, versionID, name); err != nil {
-		return err
-	}
-	return s.audit(ctx, "block.delete", "method_block", versionID+"/"+name,
-		map[string]any{"version_id": versionID, "columns_deleted": len(columns)})
+		return s.audit(ctx, "block.delete", "method_block", versionID+"/"+name,
+			map[string]any{"version_id": versionID, "columns_deleted": len(columns)})
+	})
 }
 
 // UpsertReferenceTable guarda una tabla de referencia.
@@ -446,18 +510,23 @@ func (s *Service) UpsertReferenceTable(
 	if err := s.requireEditable(ctx, versionID); err != nil {
 		return domain.ReferenceTable{}, err
 	}
-	stored, err := s.repository.UpsertReferenceTable(ctx, versionID, table)
+	var stored domain.ReferenceTable
+	err := s.atomic(ctx, func(ctx context.Context) error {
+		var err error
+		stored, err = s.repository.UpsertReferenceTable(ctx, versionID, table)
+		if err != nil {
+			return err
+		}
+		// Las filas pueden ser miles: la bitacora guarda identidad y tamano.
+		return s.audit(ctx, "reference_table.upsert", "reference_table", versionID+"/"+stored.Name,
+			map[string]any{
+				"version_id":    versionID,
+				"table_version": stored.TableVersion,
+				"columns":       len(stored.Columns),
+				"rows":          len(stored.Rows),
+			})
+	})
 	if err != nil {
-		return domain.ReferenceTable{}, err
-	}
-	// Las filas pueden ser miles: la bitacora guarda identidad y tamano.
-	if err := s.audit(ctx, "reference_table.upsert", "reference_table", versionID+"/"+stored.Name,
-		map[string]any{
-			"version_id":    versionID,
-			"table_version": stored.TableVersion,
-			"columns":       len(stored.Columns),
-			"rows":          len(stored.Rows),
-		}); err != nil {
 		return domain.ReferenceTable{}, err
 	}
 	return stored, nil
@@ -470,12 +539,17 @@ func (s *Service) UpsertSection(
 	if err := s.requireEditable(ctx, versionID); err != nil {
 		return domain.FormSection{}, err
 	}
-	stored, err := s.repository.UpsertSection(ctx, versionID, section)
+	var stored domain.FormSection
+	err := s.atomic(ctx, func(ctx context.Context) error {
+		var err error
+		stored, err = s.repository.UpsertSection(ctx, versionID, section)
+		if err != nil {
+			return err
+		}
+		return s.audit(ctx, "form_section.upsert", "form_section", versionID+"/"+stored.Key,
+			map[string]any{"version_id": versionID, "after": stored})
+	})
 	if err != nil {
-		return domain.FormSection{}, err
-	}
-	if err := s.audit(ctx, "form_section.upsert", "form_section", versionID+"/"+stored.Key,
-		map[string]any{"version_id": versionID, "after": stored}); err != nil {
 		return domain.FormSection{}, err
 	}
 	return stored, nil
@@ -610,19 +684,24 @@ func (s *Service) ListSessions(ctx context.Context, limit, offset int32) ([]doma
 func (s *Service) SaveInputs(
 	ctx context.Context, sessionID string, inputs map[string]domain.EngineValue,
 ) (domain.Session, error) {
-	session, err := s.sessions.SaveInputs(ctx, sessionID, inputs, "captured")
+	var session domain.Session
+	err := s.atomic(ctx, func(ctx context.Context) error {
+		var err error
+		session, err = s.sessions.SaveInputs(ctx, sessionID, inputs, "captured")
+		if err != nil {
+			return err
+		}
+		// Las mediciones completas viven en la sesion; la bitacora registra
+		// que campos cambiaron y cuantos, sin duplicar los valores.
+		keys := make([]string, 0, len(inputs))
+		for key := range inputs {
+			keys = append(keys, key)
+		}
+		slices.Sort(keys)
+		return s.audit(ctx, "session.save_inputs", "calibration_session", sessionID,
+			map[string]any{"fields": keys, "count": len(keys)})
+	})
 	if err != nil {
-		return domain.Session{}, err
-	}
-	// Las mediciones completas viven en la sesion; la bitacora registra que
-	// campos cambiaron y cuantos, sin duplicar los valores.
-	keys := make([]string, 0, len(inputs))
-	for key := range inputs {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
-	if err := s.audit(ctx, "session.save_inputs", "calibration_session", sessionID,
-		map[string]any{"fields": keys, "count": len(keys)}); err != nil {
 		return domain.Session{}, err
 	}
 	return session, nil
@@ -692,22 +771,26 @@ func (s *Service) Execute(ctx context.Context, options ExecuteOptions) (domain.R
 		ErrorDetail:      result.ErrorDetail,
 		DurationMS:       result.DurationMS,
 	}
-	stored, err := s.sessions.CreateRun(ctx, run)
+	var stored domain.Run
+	err = s.atomic(ctx, func(ctx context.Context) error {
+		var err error
+		stored, err = s.sessions.CreateRun(ctx, run)
+		if err != nil {
+			return err
+		}
+		if options.SessionID != "" && result.Status == "ok" {
+			if _, err := s.sessions.SaveInputs(ctx, options.SessionID, inputs, "calculated"); err != nil {
+				return err
+			}
+		}
+		return s.audit(ctx, "run.execute", "calibration_run", stored.ID, map[string]any{
+			"version_id": stored.VersionID,
+			"session_id": options.SessionID,
+			"status":     stored.Status,
+		})
+	})
 	if err != nil {
 		return domain.Run{}, err
-	}
-
-	if options.SessionID != "" && result.Status == "ok" {
-		if _, err := s.sessions.SaveInputs(ctx, options.SessionID, inputs, "calculated"); err != nil {
-			return stored, err
-		}
-	}
-	if err := s.audit(ctx, "run.execute", "calibration_run", stored.ID, map[string]any{
-		"version_id": stored.VersionID,
-		"session_id": options.SessionID,
-		"status":     stored.Status,
-	}); err != nil {
-		return stored, err
 	}
 	return stored, nil
 }
@@ -811,13 +894,18 @@ func (s *Service) UpsertCertificateProfile(
 		return domain.CertificateProfile{}, fmt.Errorf(
 			"%w: el perfil necesita nombre", domain.ErrInvalidKey)
 	}
-	stored, err := s.repository.UpsertCertificateProfile(ctx, versionID, profile)
+	var stored domain.CertificateProfile
+	err := s.atomic(ctx, func(ctx context.Context) error {
+		var err error
+		stored, err = s.repository.UpsertCertificateProfile(ctx, versionID, profile)
+		if err != nil {
+			return err
+		}
+		return s.audit(ctx, "certificate_profile.upsert", "certificate_profile",
+			versionID+"/"+stored.Name,
+			map[string]any{"version_id": versionID, "blocks": len(stored.Blocks)})
+	})
 	if err != nil {
-		return domain.CertificateProfile{}, err
-	}
-	if err := s.audit(ctx, "certificate_profile.upsert", "certificate_profile",
-		versionID+"/"+stored.Name,
-		map[string]any{"version_id": versionID, "blocks": len(stored.Blocks)}); err != nil {
 		return domain.CertificateProfile{}, err
 	}
 	return stored, nil
@@ -943,24 +1031,78 @@ func (s *Service) RegisterCertificateDraft(
 	if _, err := s.sessions.GetRun(ctx, runID); err != nil {
 		return domain.CertificateDraft{}, err
 	}
-	draft, err := s.sessions.CreateCertificateDraft(ctx, domain.CertificateDraft{
-		RunID:      runID,
-		Profile:    profile,
-		PDFSHA256:  sha256,
-		PDFBytes:   size,
-		StorageKey: storageKey,
+	var draft domain.CertificateDraft
+	err := s.atomic(ctx, func(ctx context.Context) error {
+		var err error
+		draft, err = s.sessions.CreateCertificateDraft(ctx, domain.CertificateDraft{
+			RunID:      runID,
+			Profile:    profile,
+			PDFSHA256:  sha256,
+			PDFBytes:   size,
+			StorageKey: storageKey,
+		})
+		if err != nil {
+			return err
+		}
+		return s.audit(ctx, "certificate_draft.register", "certificate_draft", draft.ID,
+			map[string]any{"run_id": runID, "profile": profile, "pdf_sha256": sha256})
 	})
 	if err != nil {
-		return domain.CertificateDraft{}, err
-	}
-	if err := s.audit(ctx, "certificate_draft.register", "certificate_draft", draft.ID,
-		map[string]any{"run_id": runID, "profile": profile, "pdf_sha256": sha256}); err != nil {
 		return domain.CertificateDraft{}, err
 	}
 	return draft, nil
 }
 
 // ListCertificateDrafts devuelve los borradores de una ejecución.
+// GenerateCertificatePDF genera el PDF de una ejecucion con un perfil,
+// lo persiste con su hash y lo registra en la bitacora, todo atomico. El
+// documento procede EXACTAMENTE del HTML del certificado de esa ejecucion.
+func (s *Service) GenerateCertificatePDF(
+	ctx context.Context, runID, profileName string,
+) (domain.CertificateDraft, error) {
+	html, err := s.CertificateHTML(ctx, runID, profileName)
+	if err != nil {
+		return domain.CertificateDraft{}, err
+	}
+	content, err := s.pdf.Render(ctx, html)
+	if err != nil {
+		return domain.CertificateDraft{}, err
+	}
+	digest := sha256.Sum256(content)
+	profile := profileName
+	if profile == "" {
+		profile = "generico"
+	}
+	var draft domain.CertificateDraft
+	err = s.atomic(ctx, func(ctx context.Context) error {
+		var err error
+		draft, err = s.sessions.CreateCertificateDraft(ctx, domain.CertificateDraft{
+			RunID:      runID,
+			Profile:    profile,
+			PDFSHA256:  hex.EncodeToString(digest[:]),
+			PDFBytes:   int32(len(content)),
+			StorageKey: "db",
+			PDFContent: content,
+		})
+		if err != nil {
+			return err
+		}
+		return s.audit(ctx, "certificate_draft.generate", "certificate_draft", draft.ID,
+			map[string]any{"run_id": runID, "profile": profile,
+				"pdf_sha256": hex.EncodeToString(digest[:])})
+	})
+	if err != nil {
+		return domain.CertificateDraft{}, err
+	}
+	draft.PDFContent = nil
+	return draft, nil
+}
+
+// CertificateDraftPDF devuelve el PDF persistido para su descarga.
+func (s *Service) CertificateDraftPDF(ctx context.Context, draftID string) (domain.CertificateDraft, error) {
+	return s.sessions.GetCertificateDraftContent(ctx, draftID)
+}
+
 func (s *Service) ListCertificateDrafts(
 	ctx context.Context, runID string,
 ) ([]domain.CertificateDraft, error) {

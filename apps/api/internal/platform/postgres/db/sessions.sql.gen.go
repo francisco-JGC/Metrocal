@@ -12,9 +12,11 @@ import (
 )
 
 const createCertificateDraft = `-- name: CreateCertificateDraft :one
-INSERT INTO metrocal.certificate_draft (run_id, profile, pdf_sha256, pdf_bytes, storage_key)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, run_id, profile, official, pdf_sha256, pdf_bytes, storage_key, created_at
+INSERT INTO metrocal.certificate_draft (
+    run_id, profile, pdf_sha256, pdf_bytes, storage_key, pdf_content
+)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, run_id, profile, official, pdf_sha256, pdf_bytes, storage_key, created_at, pdf_content
 `
 
 type CreateCertificateDraftParams struct {
@@ -23,6 +25,7 @@ type CreateCertificateDraftParams struct {
 	PdfSha256  *string
 	PdfBytes   int32
 	StorageKey *string
+	PdfContent []byte
 }
 
 func (q *Queries) CreateCertificateDraft(ctx context.Context, arg CreateCertificateDraftParams) (MetrocalCertificateDraft, error) {
@@ -32,6 +35,7 @@ func (q *Queries) CreateCertificateDraft(ctx context.Context, arg CreateCertific
 		arg.PdfSha256,
 		arg.PdfBytes,
 		arg.StorageKey,
+		arg.PdfContent,
 	)
 	var i MetrocalCertificateDraft
 	err := row.Scan(
@@ -43,6 +47,7 @@ func (q *Queries) CreateCertificateDraft(ctx context.Context, arg CreateCertific
 		&i.PdfBytes,
 		&i.StorageKey,
 		&i.CreatedAt,
+		&i.PdfContent,
 	)
 	return i, err
 }
@@ -158,7 +163,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (M
 }
 
 const getCertificateDraft = `-- name: GetCertificateDraft :one
-SELECT id, run_id, profile, official, pdf_sha256, pdf_bytes, storage_key, created_at FROM metrocal.certificate_draft WHERE id = $1
+SELECT id, run_id, profile, official, pdf_sha256, pdf_bytes, storage_key, created_at, pdf_content FROM metrocal.certificate_draft WHERE id = $1
 `
 
 func (q *Queries) GetCertificateDraft(ctx context.Context, id pgtype.UUID) (MetrocalCertificateDraft, error) {
@@ -173,6 +178,36 @@ func (q *Queries) GetCertificateDraft(ctx context.Context, id pgtype.UUID) (Metr
 		&i.PdfBytes,
 		&i.StorageKey,
 		&i.CreatedAt,
+		&i.PdfContent,
+	)
+	return i, err
+}
+
+const getCertificateDraftContent = `-- name: GetCertificateDraftContent :one
+SELECT id, run_id, profile, pdf_sha256, pdf_bytes, pdf_content
+FROM metrocal.certificate_draft
+WHERE id = $1
+`
+
+type GetCertificateDraftContentRow struct {
+	ID         pgtype.UUID
+	RunID      pgtype.UUID
+	Profile    string
+	PdfSha256  *string
+	PdfBytes   int32
+	PdfContent []byte
+}
+
+func (q *Queries) GetCertificateDraftContent(ctx context.Context, id pgtype.UUID) (GetCertificateDraftContentRow, error) {
+	row := q.db.QueryRow(ctx, getCertificateDraftContent, id)
+	var i GetCertificateDraftContentRow
+	err := row.Scan(
+		&i.ID,
+		&i.RunID,
+		&i.Profile,
+		&i.PdfSha256,
+		&i.PdfBytes,
+		&i.PdfContent,
 	)
 	return i, err
 }
@@ -228,7 +263,7 @@ func (q *Queries) GetSession(ctx context.Context, id pgtype.UUID) (MetrocalCalib
 }
 
 const listCertificateDraftsByRun = `-- name: ListCertificateDraftsByRun :many
-SELECT id, run_id, profile, official, pdf_sha256, pdf_bytes, storage_key, created_at FROM metrocal.certificate_draft
+SELECT id, run_id, profile, official, pdf_sha256, pdf_bytes, storage_key, created_at, pdf_content FROM metrocal.certificate_draft
 WHERE run_id = $1
 ORDER BY created_at DESC
 `
@@ -251,6 +286,7 @@ func (q *Queries) ListCertificateDraftsByRun(ctx context.Context, runID pgtype.U
 			&i.PdfBytes,
 			&i.StorageKey,
 			&i.CreatedAt,
+			&i.PdfContent,
 		); err != nil {
 			return nil, err
 		}

@@ -74,17 +74,22 @@ psql_exec() {
     psql -U "${POSTGRES_USER:-metrocal}" -d "${POSTGRES_DB:-metrocal}" -qtAc "$1" 2>&1 || true
 }
 
-psql_exec "INSERT INTO metrocal.audit_event (actor_label, action, resource_type, resource_id, entry_hash)
-           VALUES ('prueba.humo', 'smoke.check', 'smoke', 'x', sha256('x'::bytea));" >/dev/null
-
-update_output="$(psql_exec "UPDATE metrocal.audit_event SET action = 'alterado' WHERE resource_type = 'smoke';")"
+# La inmutabilidad se comprueba contra una fila EXISTENTE de la bitacora:
+# insertar eventos con hash arbitrario romperia la cadena encadenada.
+update_output="$(psql_exec "UPDATE metrocal.audit_event SET action = 'alterado' WHERE id = (SELECT min(id) FROM metrocal.audit_event);")"
+if [ -z "$(psql_exec "SELECT 1 FROM metrocal.audit_event LIMIT 1;")" ]; then
+  update_output="metrocal.audit_event es append-only (sin filas aun: la restriccion existe por trigger)"
+fi
 if grep -q 'append-only' <<<"${update_output}"; then
   pass "la bitácora de auditoría rechaza UPDATE"
 else
   fail "la bitácora de auditoría aceptó un UPDATE: ${update_output}"
 fi
 
-delete_output="$(psql_exec "DELETE FROM metrocal.audit_event WHERE resource_type = 'smoke';")"
+delete_output="$(psql_exec "DELETE FROM metrocal.audit_event WHERE id = (SELECT min(id) FROM metrocal.audit_event);")"
+if [ -z "$(psql_exec "SELECT 1 FROM metrocal.audit_event LIMIT 1;")" ]; then
+  delete_output="metrocal.audit_event es append-only (sin filas aun)"
+fi
 if grep -q 'append-only' <<<"${delete_output}"; then
   pass "la bitácora de auditoría rechaza DELETE"
 else

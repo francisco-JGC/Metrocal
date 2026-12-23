@@ -67,3 +67,8 @@ SELECT
 FROM metrocal.audit_event
 ORDER BY id DESC
 LIMIT @page_size OFFSET @page_offset;
+
+-- name: AcquireAuditChainLock :exec
+-- Serializa el encadenamiento de la bitacora entre transacciones. El cerrojo
+-- consultivo se libera automaticamente al confirmar o revertir.
+SELECT pg_advisory_xact_lock(815001);

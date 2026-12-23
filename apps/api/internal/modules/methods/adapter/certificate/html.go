@@ -18,7 +18,7 @@ import (
 // Aviso que debe aparecer en todo documento generado.
 const (
 	DraftBanner  = "BORRADOR — RESULTADOS NO VALIDADOS"
-	DraftWarning = "NO VÁLIDO COMO CERTIFICADO OFICIAL DE CALIBRACIÓN"
+	DraftWarning = "SIN VALIDEZ OFICIAL COMO CERTIFICADO DE CALIBRACIÓN"
 )
 
 // Row es una fila de la tabla de resultados.
@@ -151,28 +151,41 @@ func Build(run domain.Run, definition domain.Definition, session *domain.Session
 // método la define (filas 21-31 de la zona de resultados importada). Una fila
 // sin indicación corresponde a un punto no usado y no se imprime.
 func pointRows(values map[string]domain.EngineValue) []PointRow {
-	cell := func(letter string, row int) string {
+	return pointRowsFormatted(values, 21, 31, nil, nil)
+}
+
+// pointRowsFormatted extrae la tabla por punto con formato de presentacion.
+//
+// `first/last` eligen la tabla (21-31 principal, 36-46 secundaria del
+// original). Los decimales son SOLO de presentacion: nil conserva el valor
+// sin redondear. El factor k no se reformatea: se imprime tal cual.
+func pointRowsFormatted(
+	values map[string]domain.EngineValue,
+	first, last int,
+	valueDecimals, uncertaintyDecimals *int32,
+) []PointRow {
+	cell := func(letter string, row int, decimals *int32) string {
 		value, found := values[fmt.Sprintf("c_ku_e_%s%d", letter, row)]
 		if !found {
 			return ""
 		}
-		text, _ := describe(value)
+		text, _ := formatValue(value, decimals)
 		return text
 	}
-	points := make([]PointRow, 0, 11)
-	for row := 21; row <= 31; row++ {
-		indication := cell("u", row)
+	points := make([]PointRow, 0, last-first+1)
+	for row := first; row <= last; row++ {
+		indication := cell("u", row, valueDecimals)
 		if indication == "" || indication == "—" {
 			continue
 		}
 		points = append(points, PointRow{
-			Index:       row - 20,
-			Mass:        cell("t", row),
+			Index:       row - first + 1,
+			Mass:        cell("t", row, valueDecimals),
 			Indication:  indication,
-			Error:       cell("v", row),
-			CoverageK:   cell("w", row),
-			Uncertainty: cell("x", row),
-			CMC:         cell("y", row),
+			Error:       cell("v", row, valueDecimals),
+			CoverageK:   cell("w", row, nil),
+			Uncertainty: cell("x", row, uncertaintyDecimals),
+			CMC:         cell("y", row, uncertaintyDecimals),
 		})
 	}
 	return points

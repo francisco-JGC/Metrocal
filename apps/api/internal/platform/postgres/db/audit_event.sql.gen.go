@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const acquireAuditChainLock = `-- name: AcquireAuditChainLock :exec
+SELECT pg_advisory_xact_lock(815001)
+`
+
+// Serializa el encadenamiento de la bitacora entre transacciones. El cerrojo
+// consultivo se libera automaticamente al confirmar o revertir.
+func (q *Queries) AcquireAuditChainLock(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, acquireAuditChainLock)
+	return err
+}
+
 const getLastAuditHash = `-- name: GetLastAuditHash :one
 SELECT entry_hash
 FROM metrocal.audit_event

@@ -67,7 +67,10 @@ function FormBuilderPage() {
                 {builder.sections.map((section) => (
                   <li key={section.key} className="flex items-center gap-2">
                     <span className="flex-1">
-                      {section.title || section.key}{' '}
+                      <span className="font-mono text-xs">{section.key}</span>
+                      {section.title && section.title !== section.key ? (
+                        <span className="text-muted-foreground ml-1">— {section.title}</span>
+                      ) : null}{' '}
                       {section.repeatable ? <Badge variant="outline">repetible</Badge> : null}
                       <span className="text-muted-foreground ml-1 text-xs">
                         {section.fields.length} campos

@@ -15,18 +15,30 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/metrocal/platform/apps/api/internal/platform/postgres"
+
 	"github.com/metrocal/platform/apps/api/internal/modules/methods/domain"
 	"github.com/metrocal/platform/apps/api/internal/platform/postgres/db"
 )
 
 // Repository implementa domain.Repository sobre PostgreSQL.
 type Repository struct {
-	queries *db.Queries
+	pool *pgxpool.Pool
+}
+
+// q devuelve las consultas ligadas a la transaccion del contexto, si existe.
+func (r *Repository) q(ctx context.Context) *db.Queries {
+	return postgres.Querier(ctx, r.pool)
+}
+
+// InTransaction ejecuta `fn` con mutaciones y auditoria atomicas.
+func (r *Repository) InTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
+	return postgres.WithinTransaction(ctx, r.pool, fn)
 }
 
 // NewRepository construye el adaptador.
 func NewRepository(pool *pgxpool.Pool) *Repository {
-	return &Repository{queries: db.New(pool)}
+	return &Repository{pool: pool}
 }
 
 // --- conversiones ----------------------------------------------------------
@@ -153,7 +165,7 @@ func toVariable(row db.MetrocalMethodVariable) domain.Variable {
 
 // ListMethods devuelve todos los métodos registrados.
 func (r *Repository) ListMethods(ctx context.Context) ([]domain.Method, error) {
-	rows, err := r.queries.ListMethods(ctx)
+	rows, err := r.q(ctx).ListMethods(ctx)
 	if err != nil {
 		return nil, translate(err)
 	}
@@ -166,7 +178,7 @@ func (r *Repository) ListMethods(ctx context.Context) ([]domain.Method, error) {
 
 // GetMethodByCode busca un método por su código.
 func (r *Repository) GetMethodByCode(ctx context.Context, code string) (domain.Method, error) {
-	row, err := r.queries.GetMethodByCode(ctx, code)
+	row, err := r.q(ctx).GetMethodByCode(ctx, code)
 	if err != nil {
 		return domain.Method{}, translate(err)
 	}
@@ -175,7 +187,7 @@ func (r *Repository) GetMethodByCode(ctx context.Context, code string) (domain.M
 
 // CreateMethod registra un método nuevo.
 func (r *Repository) CreateMethod(ctx context.Context, code, name, description string) (domain.Method, error) {
-	row, err := r.queries.CreateMethod(ctx, db.CreateMethodParams{
+	row, err := r.q(ctx).CreateMethod(ctx, db.CreateMethodParams{
 		Code: code, Name: name, Description: description,
 	})
 	if err != nil {
@@ -190,7 +202,7 @@ func (r *Repository) ListVersions(ctx context.Context, methodID string) ([]domai
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.queries.ListVersionsByMethod(ctx, id)
+	rows, err := r.q(ctx).ListVersionsByMethod(ctx, id)
 	if err != nil {
 		return nil, translate(err)
 	}
@@ -207,7 +219,7 @@ func (r *Repository) GetVersion(ctx context.Context, versionID string) (domain.V
 	if err != nil {
 		return domain.Version{}, err
 	}
-	row, err := r.queries.GetVersion(ctx, id)
+	row, err := r.q(ctx).GetVersion(ctx, id)
 	if err != nil {
 		return domain.Version{}, translate(err)
 	}
@@ -226,7 +238,7 @@ func (r *Repository) CreateVersion(
 	if err != nil {
 		return domain.Version{}, fmt.Errorf("política numérica inválida: %w", err)
 	}
-	row, err := r.queries.CreateVersion(ctx, db.CreateVersionParams{
+	row, err := r.q(ctx).CreateVersion(ctx, db.CreateVersionParams{
 		MethodID: id, Label: label, NumericPolicy: encoded, Notes: notes,
 	})
 	if err != nil {
@@ -253,7 +265,7 @@ func (r *Repository) SetVersionStatus(
 		params.ApprovedBy = optional(actor)
 		params.ApprovedAt = pgtype.Timestamptz{Time: time.Now(), Valid: true}
 	}
-	row, err := r.queries.UpdateVersionStatus(ctx, params)
+	row, err := r.q(ctx).UpdateVersionStatus(ctx, params)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Version{}, domain.ErrConflict
 	}
@@ -271,7 +283,7 @@ func (r *Repository) ListVariables(ctx context.Context, versionID string) ([]dom
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.queries.ListVariables(ctx, id)
+	rows, err := r.q(ctx).ListVariables(ctx, id)
 	if err != nil {
 		return nil, translate(err)
 	}
@@ -316,7 +328,7 @@ func (r *Repository) UpsertVariable(
 		params.ProvenanceCell = optional(variable.Provenance.Cell)
 		params.ProvenanceNote = optional(variable.Provenance.Note)
 	}
-	row, err := r.queries.UpsertVariable(ctx, params)
+	row, err := r.q(ctx).UpsertVariable(ctx, params)
 	if err != nil {
 		return domain.Variable{}, translate(err)
 	}
@@ -335,7 +347,7 @@ func (r *Repository) UpsertCertificateProfile(
 	if err != nil {
 		return domain.CertificateProfile{}, fmt.Errorf("bloques del perfil no serializables: %w", err)
 	}
-	row, err := r.queries.UpsertCertificateProfile(ctx, db.UpsertCertificateProfileParams{
+	row, err := r.q(ctx).UpsertCertificateProfile(ctx, db.UpsertCertificateProfileParams{
 		VersionID: id,
 		Name:      profile.Name,
 		Title:     profile.Title,
@@ -355,7 +367,7 @@ func (r *Repository) ListCertificateProfiles(
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.queries.ListCertificateProfiles(ctx, id)
+	rows, err := r.q(ctx).ListCertificateProfiles(ctx, id)
 	if err != nil {
 		return nil, translate(err)
 	}
@@ -378,7 +390,7 @@ func (r *Repository) GetCertificateProfile(
 	if err != nil {
 		return domain.CertificateProfile{}, err
 	}
-	row, err := r.queries.GetCertificateProfile(ctx, db.GetCertificateProfileParams{
+	row, err := r.q(ctx).GetCertificateProfile(ctx, db.GetCertificateProfileParams{
 		VersionID: id,
 		Name:      name,
 	})
@@ -407,7 +419,7 @@ func (r *Repository) DeleteBlock(ctx context.Context, versionID, name string) er
 	if err != nil {
 		return err
 	}
-	return translate(r.queries.DeleteBlock(ctx, db.DeleteBlockParams{VersionID: id, Name: name}))
+	return translate(r.q(ctx).DeleteBlock(ctx, db.DeleteBlockParams{VersionID: id, Name: name}))
 }
 
 // DeleteVariable elimina una variable de una versión.
@@ -419,7 +431,7 @@ func (r *Repository) DeleteVariable(ctx context.Context, versionID, blockName, k
 	if err != nil {
 		return err
 	}
-	return translate(r.queries.DeleteVariable(ctx, db.DeleteVariableParams{VersionID: id, BlockName: blockName, Key: key}))
+	return translate(r.q(ctx).DeleteVariable(ctx, db.DeleteVariableParams{VersionID: id, BlockName: blockName, Key: key}))
 }
 
 // --- tablas de referencia --------------------------------------------------
@@ -430,7 +442,7 @@ func (r *Repository) ListReferenceTables(ctx context.Context, versionID string) 
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.queries.ListReferenceTables(ctx, id)
+	rows, err := r.q(ctx).ListReferenceTables(ctx, id)
 	if err != nil {
 		return nil, translate(err)
 	}
@@ -464,7 +476,7 @@ func (r *Repository) UpsertReferenceTable(
 	if err != nil {
 		return domain.ReferenceTable{}, fmt.Errorf("filas inválidas: %w", err)
 	}
-	if _, err := r.queries.UpsertReferenceTable(ctx, db.UpsertReferenceTableParams{
+	if _, err := r.q(ctx).UpsertReferenceTable(ctx, db.UpsertReferenceTableParams{
 		VersionID:    id,
 		Name:         table.Name,
 		TableVersion: table.TableVersion,
@@ -485,11 +497,11 @@ func (r *Repository) ListSections(ctx context.Context, versionID string) ([]doma
 	if err != nil {
 		return nil, err
 	}
-	sectionRows, err := r.queries.ListFormSections(ctx, id)
+	sectionRows, err := r.q(ctx).ListFormSections(ctx, id)
 	if err != nil {
 		return nil, translate(err)
 	}
-	fieldRows, err := r.queries.ListFormFieldsByVersion(ctx, id)
+	fieldRows, err := r.q(ctx).ListFormFieldsByVersion(ctx, id)
 	if err != nil {
 		return nil, translate(err)
 	}
@@ -538,7 +550,7 @@ func (r *Repository) UpsertSection(
 	if err != nil {
 		return domain.FormSection{}, err
 	}
-	row, err := r.queries.UpsertFormSection(ctx, db.UpsertFormSectionParams{
+	row, err := r.q(ctx).UpsertFormSection(ctx, db.UpsertFormSectionParams{
 		VersionID:    id,
 		Key:          section.Key,
 		Title:        section.Title,
@@ -554,7 +566,7 @@ func (r *Repository) UpsertSection(
 
 	// Los campos se reemplazan por completo: así la sección guardada refleja
 	// exactamente lo que el configurador envió.
-	if err := r.queries.DeleteFormFieldsBySection(ctx, row.ID); err != nil {
+	if err := r.q(ctx).DeleteFormFieldsBySection(ctx, row.ID); err != nil {
 		return domain.FormSection{}, translate(err)
 	}
 	stored := make([]domain.FormField, 0, len(section.Fields))
@@ -563,7 +575,7 @@ func (r *Repository) UpsertSection(
 		if err != nil {
 			return domain.FormSection{}, fmt.Errorf("configuración de campo inválida: %w", err)
 		}
-		created, err := r.queries.CreateFormField(ctx, db.CreateFormFieldParams{
+		created, err := r.q(ctx).CreateFormField(ctx, db.CreateFormFieldParams{
 			SectionID:    row.ID,
 			VariableKey:  field.VariableKey,
 			Label:        field.Label,
@@ -595,7 +607,7 @@ func (r *Repository) ListBlocks(ctx context.Context, versionID string) ([]domain
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.queries.ListBlocks(ctx, id)
+	rows, err := r.q(ctx).ListBlocks(ctx, id)
 	if err != nil {
 		return nil, translate(err)
 	}
@@ -623,7 +635,7 @@ func (r *Repository) UpsertBlock(
 	if err != nil {
 		return domain.Block{}, err
 	}
-	row, err := r.queries.UpsertBlock(ctx, db.UpsertBlockParams{
+	row, err := r.q(ctx).UpsertBlock(ctx, db.UpsertBlockParams{
 		VersionID:    id,
 		Name:         block.Name,
 		MinRows:      block.MinRows,

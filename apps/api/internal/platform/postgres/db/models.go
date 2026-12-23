@@ -211,6 +211,7 @@ type MetrocalCertificateDraft struct {
 	PdfBytes   int32
 	StorageKey *string
 	CreatedAt  pgtype.Timestamptz
+	PdfContent []byte
 }
 
 type MetrocalCertificateProfile struct {
