@@ -48,6 +48,21 @@ TABLE_COLUMNS: dict[str, list[tuple[str, str, str]]] = {
         ("Cota superior mN+(mpe−U95)", "", "mN + (mpe − U95)"),
         ("Cota inferior mN−(mpe−U95)", "", "mN − (mpe − U95)"),
     ],
+    # BD Patron!C6:L10 — catalogo de termohigrometros (cabeceras de la fila 5;
+    # la fila 4 agrupa H-I como exactitud del fabricante y J-K como exactitud
+    # del certificado).
+    "rng_bd_patron_c6_l10": [
+        ("Código del equipo", "", ""),
+        ("Marca", "", ""),
+        ("t máx", "°C", ""),
+        ("Resolución t", "°C", ""),
+        ("Resolución HR", "%", ""),
+        ("Exactitud t (fabricante)", "°C", ""),
+        ("Exactitud HR (fabricante)", "%", ""),
+        ("Exactitud t (certificado)", "°C", ""),
+        ("Exactitud HR (certificado)", "%", ""),
+        ("Fecha de calibración", "", ""),
+    ],
     # kU(E)!E69:Y70 — tabla de factores de cobertura.
     "rng_ku_e_e69_y70": [
         ("Grados efectivos de libertad ν", "", ""),
@@ -225,6 +240,43 @@ _RESULT_COLUMNS: dict[str, tuple[str, str]] = {
 #: Escalares con nombre propio.
 _SCALARS: dict[str, tuple[str, str, str, str | None, bool]] = {
     # clave: (nombre, descripcion, subproceso, unidad, pendiente)
+    "c_general_i4": (
+        "Equipo de medición ambiental",
+        "Código del termohigrómetro usado, del catálogo de equipos ambientales (BD Patron!C6:L10).",
+        "ambiente",
+        None,
+        False,
+    ),
+    "c_general_i5": (
+        "Marca del equipo ambiental",
+        "Marca del termohigrómetro, buscada en el catálogo por su código.",
+        "ambiente",
+        None,
+        False,
+    ),
+    "c_general_i9": (
+        "Exactitud de temperatura (±)",
+        "Exactitud de certificado del termohigrómetro para temperatura; es el "
+        "± que acompaña a la temperatura media en el certificado.",
+        "ambiente",
+        "°C",
+        False,
+    ),
+    "c_general_i14": (
+        "Exactitud de humedad (±)",
+        "Exactitud de certificado del termohigrómetro para humedad relativa; "
+        "es el ± que acompaña a la humedad media en el certificado.",
+        "ambiente",
+        "%",
+        False,
+    ),
+    "c_general_i19": (
+        "Exactitud de presión (±)",
+        "± de la presión atmosférica del certificado (constante del libro).",
+        "ambiente",
+        "hPa",
+        False,
+    ),
     "UnidadEscala": (
         "Unidad de la escala",
         "Unidad del instrumento bajo calibración (g, kg o lb).",

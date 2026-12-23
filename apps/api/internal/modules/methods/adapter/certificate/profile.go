@@ -31,11 +31,16 @@ type ProfileData struct {
 
 // RenderedBlock es un bloque de presentacion ya evaluado.
 type RenderedBlock struct {
-	Type   string
-	Title  string
-	Text   string
-	Rows   []Row
-	Points []PointRow
+	Type       string
+	Title      string
+	Text       string
+	Rows       []Row
+	Points     []PointRow
+	Pairs      []Pair
+	Results    *ResultsTable
+	Patterns   []PatternRow
+	Lines      []string
+	Paragraphs []string
 }
 
 func textOrDash(value string) string {
@@ -209,6 +214,25 @@ func BuildProfile(
 			rendered.Points = pointRowsFormatted(
 				run.Intermediate, first, last, valueDecimals, uncertaintyDecimals,
 			)
+		case "identification":
+			rendered.Pairs = identificationPairs(run, session)
+		case "results_real":
+			table := resultsReal(run, block, decim)
+			rendered.Results = &table
+		case "environment":
+			rendered.Lines = environmentLines(run)
+		case "patterns_table":
+			rendered.Patterns = patternsTable(run, definition)
+		case "method_text":
+			if strings.TrimSpace(rendered.Text) == "" {
+				rendered.Text = methodTextDefault
+			}
+		case "uncertainty_text":
+			if strings.TrimSpace(rendered.Text) == "" {
+				rendered.Text = uncertaintyTextDefault
+			}
+		case "observations":
+			rendered.Paragraphs = observationsText(block.Text)
 		case "header", "text", "note", "footer":
 			// Solo titulo y texto.
 		default:
@@ -224,79 +248,166 @@ var profileTemplate = template.Must(template.New("certificate-profile").Parse(`<
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<meta name="pdf-margins" content="1.9in 0.4in 1in 0.4in">
 <title>Borrador {{.MethodCode}} · {{.RunID}}</title>
+<template id="pdf-header">
+  <div style="width:100%; margin:0 0.4in; padding:8px 10px; text-align:center;
+      border:2px solid #b91c1c; border-radius:6px; color:#7f1d1d;
+      background:#fef2f2; font-family:Arial, sans-serif;">
+    <div style="font-size:13px; font-weight:700; letter-spacing:.06em;">{{.Banner}}</div>
+    <div style="font-size:9px;">{{.Warning}}</div>
+    <div style="font-size:8px; color:#991b1b;">{{.MethodCode}} · versión {{.Version}} · ejecución {{.RunID}} · {{.ExecutedAt}}</div>
+  </div>
+</template>
+<template id="pdf-footer">
+  <div style="width:100%; margin:0 0.4in; border-top:1px solid #b91c1c; padding-top:3px;
+      color:#7f1d1d; font-family:Arial, sans-serif; font-size:7.5px; text-align:center;">
+    <div>{{.Banner}} — {{.Warning}}</div>
+    <div>Generado por la plataforma Metrocal (motor {{.Engine}}). La emisión oficial, numeración,
+      firma y sello corresponden a Metrocal. ·
+      Pág. <span class="pageNumber"></span> de <span class="totalPages"></span></div>
+  </div>
+</template>
 <style>
-  @page { size: A4; margin: 18mm 16mm; }
-  body { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; color: #0f172a; font-size: 11pt; }
-  .banner { background: #b91c1c; color: #fff; padding: 10px 14px; border-radius: 6px; margin-bottom: 4px; }
-  .banner strong { display: block; font-size: 13pt; letter-spacing: .04em; }
-  .banner span { font-size: 10pt; }
-  h1 { font-size: 15pt; margin: 18px 0 2px; }
-  h2 { font-size: 11pt; margin: 18px 0 6px; border-bottom: 1px solid #cbd5e1; padding-bottom: 3px; }
-  .meta { color: #475569; font-size: 9.5pt; }
-  table { width: 100%; border-collapse: collapse; margin-top: 6px; }
-  /* Paginacion: no cortar filas ni notas entre paginas; repetir encabezados. */
-  tr, .note { break-inside: avoid; }
+  /* Formato del certificado real del laboratorio: carta, cabecera de 2 in y
+     pie de 1 in repetidos. El banner de BORRADOR ocupa el lugar del
+     membrete acreditado hasta que exista aprobación de Metrocal. */
+  html { -webkit-print-color-adjust: exact; }
+  body { font-family: Montserrat, "Segoe UI", Arial, sans-serif; color: #111;
+         font-size: 10pt; margin: 0; }
+  /* Banner visible en la previsualización; en el PDF lo imprime la cabecera
+     repetida de cada página y aquí se oculta. */
+  .screen-banner { border: 2px solid #b91c1c; border-radius: 6px; background: #fef2f2;
+    color: #7f1d1d; text-align: center; padding: 8px 10px; margin-bottom: 10px; }
+  .screen-banner strong { display: block; font-size: 13pt; letter-spacing: .06em; }
+  .screen-banner span { font-size: 9pt; }
+  @media print { .screen-banner { display: none; } }
+  .identification { width: 100%; border-collapse: collapse; margin: 2px 0 10px; }
+  .identification td { padding: 1.5px 4px; vertical-align: top; font-size: 10pt; border: 0; }
+  .identification td.label { font-weight: 600; width: 38%; }
+  .section-title { font-weight: 700; font-size: 10.5pt; margin: 14px 0 4px; }
+  .table-title { caption-side: top; text-align: left; font-size: 9.5pt; color: #333;
+    padding-bottom: 3px; }
+  table.results { width: 100%; border-collapse: collapse; }
+  table.results th, table.results td { border: 1px solid #333; padding: 3px 5px;
+    font-size: 9.5pt; text-align: center; }
+  table.results th { background: #f3f4f6; font-weight: 600; }
+  table.results td.single { vertical-align: middle; }
+  td.value { font-variant-numeric: tabular-nums; }
+  table.patterns { width: 100%; border-collapse: collapse; }
+  table.patterns th, table.patterns td { border: 1px solid #333; padding: 3px 5px;
+    font-size: 9.5pt; text-align: left; }
+  table.patterns th { background: #ddd; font-weight: 600; }
+  .environment p { margin: 2px 0; }
+  .legal { text-align: justify; font-size: 9.5pt; margin: 2px 0; }
+  .observations p { margin: 2px 0; font-size: 9.5pt; text-align: justify; }
+  .meta { color: #555; font-size: 8pt; margin-top: 2px; }
+  .end { margin-top: 18px; text-align: center; font-size: 9.5pt;
+    border-bottom: 1px dotted #333; padding-bottom: 4px; }
+  tr { break-inside: avoid; }
   thead { display: table-header-group; }
-  h2 { break-after: avoid; }
-  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #e2e8f0; font-size: 10pt; }
-  th { color: #475569; font-weight: 600; font-size: 9pt; text-transform: uppercase; }
-  td.value { font-variant-numeric: tabular-nums; font-family: ui-monospace, monospace; }
-  .note { background: #fef3c7; border: 1px solid #fcd34d; padding: 8px 10px; border-radius: 5px; font-size: 9.5pt; margin-top: 8px; }
-  footer { margin-top: 22px; color: #64748b; font-size: 8.5pt; border-top: 1px solid #cbd5e1; padding-top: 6px; }
+  .section-title { break-after: avoid; }
+  .note { background: #fef3c7; border: 1px solid #fcd34d; padding: 6px 8px;
+    border-radius: 4px; font-size: 9pt; margin-top: 8px; }
 </style>
 </head>
 <body>
-  <div class="banner">
+  <div class="screen-banner">
     <strong>{{.Banner}}</strong>
-    <span>{{.Warning}}</span>
+    <span>{{.Warning}}</span><br>
+    <span>{{.MethodCode}} · versión {{.Version}} · ejecución {{.RunID}} · {{.ExecutedAt}} · motor {{.Engine}} · estado {{.Status}}</span>
   </div>
 
-  <h1>{{if .Title}}{{.Title}}{{else}}{{.MethodCode}}{{end}}</h1>
-  <p class="meta">
-    {{.MethodCode}} · versión <strong>{{.Version}}</strong> ·
-    ejecución <strong>{{.RunID}}</strong> · {{.ExecutedAt}} ·
-    motor {{.Engine}} · estado: {{.Status}}
-  </p>
+  {{if .Title}}<div class="section-title" style="font-size:12pt; text-align:center;">{{.Title}}</div>{{end}}
 
   {{range .Blocks}}
-    {{if eq .Type "note"}}
+    {{if eq .Type "identification"}}
+      <table class="identification"><tbody>
+        {{range .Pairs}}<tr><td class="label">{{.Label}}:</td><td>{{.Value}}</td></tr>{{end}}
+      </tbody></table>
+    {{else if eq .Type "results_real"}}
+      <div class="section-title">Resultados de calibración</div>
+      <table class="results">
+        <caption class="table-title">{{if .Title}}{{.Title}}{{else}}Tabla de resultados de calibración{{end}}{{with .Results}}{{if .Unit}} ({{.Unit}}){{end}}{{end}}</caption>
+        <thead><tr>
+          <th>Masa de referencia</th><th>Indicación del equipo</th><th>Error</th>
+          <th>Repetibilidad</th><th>Excentricidad máxima</th>
+          <th>Incertidumbre expandida k=2</th>
+        </tr></thead>
+        <tbody>
+        {{with .Results}}
+          {{$table := .}}
+          {{range $index, $row := .Rows}}
+          <tr>
+            <td class="value">{{$row.Mass}}</td>
+            <td class="value">{{$row.Indication}}</td>
+            <td class="value">{{$row.Error}}</td>
+            {{if eq $index 0}}
+              <td class="value single" rowspan="{{len $table.Rows}}">{{$table.Repeatability}}</td>
+              <td class="value single" rowspan="{{len $table.Rows}}">{{$table.Eccentricity}}</td>
+            {{end}}
+            <td class="value">{{$row.Uncertainty}}</td>
+          </tr>
+          {{end}}
+          {{if not .Rows}}<tr><td colspan="6">Sin puntos con indicación en esta ejecución.</td></tr>{{end}}
+        {{end}}
+        </tbody>
+      </table>
+    {{else if eq .Type "environment"}}
+      <div class="section-title">Condiciones ambientales</div>
+      <div class="environment">
+        {{range .Lines}}<p>{{.}}</p>{{end}}
+        {{if not .Lines}}<p>Sin condiciones ambientales capturadas.</p>{{end}}
+      </div>
+    {{else if eq .Type "method_text"}}
+      <div class="section-title">Método de calibración</div>
+      <p class="legal">{{.Text}}</p>
+    {{else if eq .Type "uncertainty_text"}}
+      <div class="section-title">Incertidumbre</div>
+      <p class="legal">{{.Text}}</p>
+    {{else if eq .Type "patterns_table"}}
+      <div class="section-title">Descripción de patrones utilizados</div>
+      <table class="patterns">
+        <thead><tr><th>Descripción</th><th>Código</th><th>Trazabilidad</th><th>Fecha de calibración</th></tr></thead>
+        <tbody>
+        {{range .Patterns}}
+          <tr><td>{{.Description}}</td><td>{{.Code}}</td><td>{{.Traceability}}</td><td>{{.Calibrated}}</td></tr>
+        {{end}}
+        {{if not .Patterns}}<tr><td colspan="4">Sin patrones registrados en la ejecución.</td></tr>{{end}}
+        </tbody>
+      </table>
+    {{else if eq .Type "observations"}}
+      <div class="section-title">Observaciones</div>
+      <div class="observations">
+        {{range .Paragraphs}}<p>{{.}}</p>{{end}}
+      </div>
+    {{else if eq .Type "note"}}
       <div class="note">{{if .Title}}<strong>{{.Title}}.</strong> {{end}}{{.Text}}</div>
     {{else if eq .Type "footer"}}
-      <footer>{{.Text}}</footer>
+      <p class="meta">{{.Text}}</p>
     {{else}}
-      {{if .Title}}<h2>{{.Title}}</h2>{{end}}
-      {{if .Text}}<p>{{.Text}}</p>{{end}}
+      {{if .Title}}<div class="section-title">{{.Title}}</div>{{end}}
+      {{if .Text}}<p class="legal">{{.Text}}</p>{{end}}
       {{if .Rows}}
-      <table>
+      <table class="patterns">
         <thead><tr><th>Concepto</th><th>Valor</th><th>Unidad</th><th>Estado</th></tr></thead>
         <tbody>
         {{range .Rows}}
-          <tr>
-            <td>{{.Variable}}</td>
-            <td class="value">{{.Value}}</td>
-            <td>{{if .Unit}}{{.Unit}}{{else}}—{{end}}</td>
-            <td>{{.State}}</td>
-          </tr>
+          <tr><td>{{.Variable}}</td><td class="value">{{.Value}}</td>
+            <td>{{if .Unit}}{{.Unit}}{{else}}—{{end}}</td><td>{{.State}}</td></tr>
         {{end}}
         </tbody>
       </table>
       {{end}}
       {{if .Points}}
-      <table>
+      <table class="results">
         <thead><tr><th>Fila</th><th>Masa convencional</th><th>Indicación corregida</th>
           <th>Error</th><th>k</th><th>U expandida</th><th>CMC</th></tr></thead>
         <tbody>
         {{range .Points}}
-          <tr>
-            <td>{{.Index}}</td>
-            <td class="value">{{.Mass}}</td>
-            <td class="value">{{.Indication}}</td>
-            <td class="value">{{.Error}}</td>
-            <td class="value">{{.CoverageK}}</td>
-            <td class="value">{{.Uncertainty}}</td>
-            <td class="value">{{.CMC}}</td>
-          </tr>
+          <tr><td>{{.Index}}</td><td class="value">{{.Mass}}</td><td class="value">{{.Indication}}</td>
+            <td class="value">{{.Error}}</td><td class="value">{{.CoverageK}}</td>
+            <td class="value">{{.Uncertainty}}</td><td class="value">{{.CMC}}</td></tr>
         {{end}}
         </tbody>
       </table>
@@ -304,12 +415,7 @@ var profileTemplate = template.Must(template.New("certificate-profile").Parse(`<
     {{end}}
   {{end}}
 
-  <footer>
-    {{.Banner}} · {{.Warning}}<br>
-    Documento generado automáticamente por la plataforma Metrocal a partir de la
-    ejecución {{.RunID}} con un perfil de certificado configurado. Ningún método
-    está validado ni aprobado: este documento no sustituye a un certificado.
-  </footer>
+  <p class="end">Fin del documento — {{.Banner}}</p>
 </body>
 </html>`))
 

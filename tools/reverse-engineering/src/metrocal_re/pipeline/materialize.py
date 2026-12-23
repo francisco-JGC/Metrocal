@@ -141,7 +141,12 @@ def discover_static_ranges(
                     # resultado calculado como si fuera un dato.
                     static = False
                     break
-                cells.append(literal_values.get((sheet, coordinate)))
+                held = literal_values.get((sheet, coordinate))
+                # Las fechas del libro se materializan como texto ISO, igual
+                # que en el catalogo de patrones.
+                if hasattr(held, "isoformat"):
+                    held = held.isoformat()
+                cells.append(held)
             if not static:
                 break
             grid.append(cells)
@@ -217,7 +222,10 @@ def discover_named_ranges(
                 if (sheet, coordinate) in formula_cells:
                     static = False
                     break
-                cells.append(literal_values.get((sheet, coordinate)))
+                named_value = literal_values.get((sheet, coordinate))
+                if hasattr(named_value, "isoformat"):
+                    named_value = named_value.isoformat()
+                cells.append(named_value)
             if not static:
                 break
             grid.append(cells)

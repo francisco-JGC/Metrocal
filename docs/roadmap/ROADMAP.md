@@ -426,6 +426,45 @@ Deuda anotada: el OpenAPI público (`packages/contracts/openapi/metrocal-api.yam
 sigue en fase 0 (solo salud) — documenta la deuda de TODOS los módulos de
 negocio, no solo de este.
 
+## Certificado con el formato real · **EN CURSO (PDF completado)**
+
+Iniciada el 23 de diciembre de 2026 con el proyecto de producción de Metrocal
+como referencia (confidencial, `references/grupometrocal`; análisis en
+`references/analisis/BRECHAS-B01.md`). El Excel de ese sistema es byte a byte
+nuestro libro original, así que el motor ya estaba validado contra lo mismo
+que usa producción.
+
+Completado (B14–B25 del análisis de brechas):
+- **Variables ambientales del certificado** importadas del libro
+  (General!I4/I5/I9/I14/I19 + catálogo de termohigrómetros
+  `rng_bd_patron_c6_l10` de BD Patron!C6:L10): el ± impreso junto a T y HR es
+  la exactitud de certificado del equipo ambiental. 500 variables, 29 tablas,
+  0 bloqueadas; regresión del golden master intacta (392/0).
+- **Renderizador con la estructura del certificado emitido**: identificación
+  de 15 pares, tabla de resultados de 6 columnas (repetibilidad y
+  excentricidad en celda única, regla «No aplica» del original), segunda
+  tabla por unidad, condiciones ambientales «( x ± y )», textos literales de
+  método e incertidumbre (GUM k=2), tabla «Descripción de patrones
+  utilizados» resuelta contra los catálogos (un código ausente se marca,
+  jamás se omite), observaciones con las 4 cláusulas fijas.
+- **Regla CMC** (presentación): la U impresa es max(U calculada, CMC del
+  punto) — regla del sistema en producción, declarada en el propio borrador
+  como pendiente de ratificación por Metrocal; el valor calculado íntegro
+  queda en la traza.
+- **Formato numérico SI**: coma decimal, espacio fino de millares, decimales
+  de la resolución d, U en cifras significativas (pruebas unitarias en
+  `certificate/format_test.go`).
+- **Servicio PDF por CDP** (`Page.printToPDF`): carta 8.5×11 in, márgenes
+  reales, cabecera y pie repetidos por página con paginación «Pág. N de M».
+  El banner de BORRADOR ocupa el lugar del membrete y se repite en todas las
+  páginas; la emisión oficial, numeración, firma y sello siguen siendo de
+  Metrocal.
+- Perfiles recargables con `scripts/load-certificate-profiles.py`.
+
+Pendiente de la fase (asistente y ciclo de vida: B1–B13): orden físico de
+etapas, selector de masas por código, campos del instrumento, validaciones,
+estados de revisión y numeración NI-MC-B-####-AAAA.
+
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 
 Pendiente: pantallas de los módulos empresariales, formularios dinámicos,

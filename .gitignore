@@ -89,3 +89,7 @@ tools/reverse-engineering/cases/
 docs/metrology/NI-MCIT-B-01/
 # Certificados preliminares generados: llevan datos de calibracion.
 /outputs/
+
+# Proyectos de referencia confidenciales (análisis de brechas): jamás se
+# versionan ni se publican. Ver docs/domain/METHOD_AUTHORING.md y AGENTS.md.
+references/

@@ -257,6 +257,14 @@ def _chain_scalars() -> list[tuple[str, str, str, str, str | None]]:
     ):
         cells.append((SHEET_GEN, cell, name, "intermediate", None))
 
+    # Equipo ambiental y sus exactitudes de certificado (BD Patron!C6:L10):
+    # son los semirrangos (±) que el certificado imprime junto a T y HR.
+    cells.append((SHEET_GEN, "I5", "c_general_i5", "intermediate", None))
+    # Sin unidad de motor: el catalogo del motor no declara °C/%; la unidad
+    # comprensible la aporta la capa semantica, como en el resto del ambiente.
+    cells.append((SHEET_GEN, "I9", "c_general_i9", "intermediate", None))
+    cells.append((SHEET_GEN, "I14", "c_general_i14", "intermediate", None))
+
     # Resolucion del instrumento y alias del presupuesto.
     cells.append((SHEET_KU, "E4", "c_ku_e_e4", "intermediate", None))
     cells.append((SHEET_KU, "E5", "c_ku_e_e5", "intermediate", None))
@@ -346,6 +354,13 @@ CHAIN_INPUTS: tuple[tuple[str, str, str, str, str], ...] = (
     ),
     ("PuntoRep", "number", "Numero del punto usado en repetibilidad (1-10).", SHEET_CAL, "C37"),
     ("PuntoEcc", "number", "Numero del punto usado en excentricidad (1-10).", SHEET_CAL, "C48"),
+    (
+        "c_general_i4",
+        "text",
+        "Codigo del equipo de medicion ambiental (termohigrometro del catalogo).",
+        SHEET_GEN,
+        "I4",
+    ),
     ("c_general_i6", "number", "Temperatura ambiental inicial, °C.", SHEET_GEN, "I6"),
     ("c_general_i7", "number", "Temperatura ambiental final, °C.", SHEET_GEN, "I7"),
     ("c_general_i11", "number", "Humedad relativa inicial, %.", SHEET_GEN, "I11"),
@@ -559,6 +574,8 @@ def build(sources: Path) -> ImportResult:
         ("switch", literals.get((SHEET_KU, "A11")), "text", SHEET_KU, "A11"),
         ("c_ku_e_x3", literals.get((SHEET_KU, "X3")), "number", SHEET_KU, "X3"),
         ("c_ku_e_x4", literals.get((SHEET_KU, "X4")), "number", SHEET_KU, "X4"),
+        # ± de presion del certificado: constante escrita en el libro (hPa).
+        ("c_general_i19", literals.get((SHEET_GEN, "I19")), "number", SHEET_GEN, "I19"),
     ]
     for cell in ("J6", "J7", "K6", "K7", "K8"):
         constants.append(
