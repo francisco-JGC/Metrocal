@@ -10,6 +10,10 @@ export interface BlockCaptureTableProps {
   /** Etiqueta visible por columna (nombre semántico); por omisión, la clave. */
   labelOf?: (qualified: string, key: string) => string;
   rows: BlockRow[];
+  /** Etiqueta por fila (p. ej. posiciones de excentricidad). */
+  rowLabels?: string[] | undefined;
+  /** Códigos de catálogo sugeridos por columna; devuelve null si no aplica. */
+  codeOptions?: ((columnKey: string) => string[] | null) | undefined;
   /** Cuadrícula fija: todas las filas visibles, sin añadir ni quitar. */
   fixedGrid: boolean;
   onCell: (row: number, column: string, value: string) => void;
@@ -29,6 +33,8 @@ export function BlockCaptureTable({
   columns,
   labelOf,
   rows,
+  rowLabels,
+  codeOptions,
   fixedGrid,
   onCell,
   onAddRow,
@@ -67,23 +73,43 @@ export function BlockCaptureTable({
           <tbody>
             {visibleRows.map((row, index) => (
               <tr key={index} className="border-border/60 border-b">
-                <td className="text-muted-foreground py-1 pr-2 tabular-nums">{index + 1}</td>
-                {columns.map((column) => (
-                  <td key={column.key} className="py-1 pr-3">
-                    {column.role === 'input' ? (
-                      <input
-                        className="border-input bg-background h-10 w-28 rounded-md border px-2 sm:h-9"
-                        inputMode={column.data_type === 'text' ? 'text' : 'decimal'}
-                        aria-label={`${block.name} fila ${index + 1} ${column.key}`}
-                        value={row[column.key] ?? ''}
-                        disabled={disabled}
-                        onChange={(event) => onCell(index, column.key, event.target.value)}
-                      />
-                    ) : (
-                      <span className="text-muted-foreground">·</span>
-                    )}
-                  </td>
-                ))}
+                <td className="text-muted-foreground py-1 pr-2 text-xs whitespace-nowrap tabular-nums">
+                  {rowLabels?.[index] ?? index + 1}
+                </td>
+                {columns.map((column) => {
+                  const options = codeOptions?.(column.key) ?? null;
+                  const value = row[column.key] ?? '';
+                  const unknown =
+                    options !== null && value.trim() !== '' && !options.includes(value.trim());
+                  return (
+                    <td key={column.key} className="py-1 pr-3">
+                      {column.role === 'input' ? (
+                        <>
+                          <input
+                            className={
+                              'border-input bg-background h-10 rounded-md border px-2 sm:h-9 ' +
+                              (options ? 'w-44 ' : 'w-28 ') +
+                              (unknown ? 'border-amber-500' : '')
+                            }
+                            inputMode={column.data_type === 'text' ? 'text' : 'decimal'}
+                            aria-label={`${block.name} fila ${index + 1} ${column.key}`}
+                            value={value}
+                            list={options ? `codes-${block.name}-${column.key}` : undefined}
+                            disabled={disabled}
+                            onChange={(event) => onCell(index, column.key, event.target.value)}
+                          />
+                          {unknown ? (
+                            <p className="text-[10px] text-amber-700 dark:text-amber-400">
+                              código fuera del catálogo
+                            </p>
+                          ) : null}
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground">·</span>
+                      )}
+                    </td>
+                  );
+                })}
                 {!fixedGrid ? (
                   <td className="py-1">
                     <Button
@@ -112,6 +138,17 @@ export function BlockCaptureTable({
           </tbody>
         </table>
       </div>
+      {columns.map((column) => {
+        const options = codeOptions?.(column.key) ?? null;
+        if (!options) return null;
+        return (
+          <datalist key={column.key} id={`codes-${block.name}-${column.key}`} aria-label="códigos del catálogo">
+            {options.map((code) => (
+              <option key={code} value={code}>{code}</option>
+            ))}
+          </datalist>
+        );
+      })}
       {canAdd ? (
         <Button size="sm" variant="outline" onClick={onAddRow} disabled={disabled}>
           <Plus aria-hidden className="size-4" />

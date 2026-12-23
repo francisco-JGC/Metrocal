@@ -38,48 +38,47 @@ test('el técnico captura, recupera el borrador y procesa', async ({ page }) => 
   await fillVisible();
   await stage('2. Condiciones ambientales').click();
   await fillVisible();
-  await stage('3. Patrones').click();
 
-  // Etapa patrones: añadir la fila del punto 1 y la del empuje.
-  await page.getByRole('button', { name: 'Añadir fila' }).first().click();
-  await page.getByLabel('comp_punto_1 fila 1 codigo').fill('NI-MCPM-JM-02 (200g)');
-  await page.getByRole('button', { name: 'Añadir fila' }).last().click();
-  await page.getByLabel('empuje fila 1 codigo').fill('NI-MCPM-JM-02 (200g)');
-  await stage('4. Puntos de calibración').click();
-
-  // Linealidad (fila 2 = punto 1), después repetibilidad y excentricidad.
-  await page.getByLabel('linealidad fila 1 indicacion').fill('0');
-  await page.getByLabel('linealidad fila 1 sin_carga').fill('0');
-  await page.getByLabel('linealidad fila 2 indicacion').fill('200.01');
-  await page.getByLabel('linealidad fila 2 sin_carga').fill('0');
-  await stage('5. Repetibilidad').click();
-  await page.locator('#in-PuntoRep').fill('1');
-  await stage('6. Excentricidad').click();
+  // Orden físico del laboratorio: excentricidad y repetibilidad primero.
+  await stage('3. Excentricidad').click();
   await page.locator('#in-PuntoEcc').fill('1');
-  await stage('5. Repetibilidad').click();
-  for (let row = 1; row <= 5; row += 1) {
-    await page
-      .getByLabel(`repetibilidad fila ${row} indicacion`)
-      .fill(['200.00', '200.01', '200.00', '199.99', '200.01'][row - 1] ?? '200');
-    await page.getByLabel(`repetibilidad fila ${row} sin_carga`).fill('0');
-  }
-  await stage('6. Excentricidad').click();
   for (let row = 1; row <= 5; row += 1) {
     await page
       .getByLabel(`excentricidad fila ${row} indicacion`)
       .fill(['200.00', '200.02', '199.98', '200.01', '199.99'][row - 1] ?? '200');
     await page.getByLabel(`excentricidad fila ${row} sin_carga`).fill('0');
   }
+  await stage('4. Repetibilidad').click();
+  await page.locator('#in-PuntoRep').fill('1');
+  for (let row = 1; row <= 5; row += 1) {
+    await page
+      .getByLabel(`repetibilidad fila ${row} indicacion`)
+      .fill(['200.00', '200.01', '200.00', '199.99', '200.01'][row - 1] ?? '200');
+    await page.getByLabel(`repetibilidad fila ${row} sin_carga`).fill('0');
+  }
+
+  // Puntos de calibración: linealidad + composición por punto + empuje.
+  await stage('5. Puntos de calibración').click();
+  await page.getByLabel('linealidad fila 1 indicacion').fill('0');
+  await page.getByLabel('linealidad fila 1 sin_carga').fill('0');
+  await page.getByLabel('linealidad fila 2 indicacion').fill('200.01');
+  await page.getByLabel('linealidad fila 2 sin_carga').fill('0');
+  await page.getByText(/^Composición del punto 1\s/).click();
+  await page.getByRole('button', { name: 'Añadir fila' }).first().click();
+  await page.getByLabel('comp_punto_1 fila 1 codigo').fill('NI-MCPM-JM-02 (200g)');
+  await page.getByText('Patrones en uso (para el empuje del aire)').click();
+  await page.getByRole('button', { name: 'Añadir fila' }).last().click();
+  await page.getByLabel('empuje fila 1 codigo').fill('NI-MCPM-JM-02 (200g)');
 
   // El borrador se autoguarda: recargar y comprobar que sobrevive.
   await page.reload();
   await stage('2. Condiciones ambientales').click();
   await expect(page.locator('#in-c_general_i6')).toHaveValue('20.1');
-  await stage('5. Repetibilidad').click();
+  await stage('4. Repetibilidad').click();
   await expect(page.getByLabel('repetibilidad fila 1 indicacion')).toHaveValue('200.00');
 
   // Procesar en el motor real y consultar los resultados por punto.
-  await stage('7. Resultados').click();
+  await stage('6. Resultados').click();
   await page.getByRole('button', { name: 'Procesar calibración' }).click();
   await expect(page.getByText('Resultados por punto')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText('ok').first()).toBeVisible();

@@ -125,6 +125,11 @@ function VersionEditorPage() {
           </Link>
         </Button>
         <Button size="sm" variant="outline" asChild>
+          <Link to="/annotation/$versionId" params={{ versionId: id }}>
+            Hoja de anotación
+          </Link>
+        </Button>
+        <Button size="sm" variant="outline" asChild>
           <Link to="/parameters/$versionId" params={{ versionId: id }}>
             Parámetros
           </Link>

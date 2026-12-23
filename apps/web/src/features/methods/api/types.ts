@@ -258,7 +258,13 @@ export interface Session {
   reference: string;
   instrument_code: string;
   technician: string;
+  client_name?: string;
+  client_address?: string;
+  certificate_number?: string;
+  details?: Record<string, string>;
   status: string;
+  reviewed_by?: string;
+  reviewed_at?: string;
   inputs: Record<string, EngineValue>;
   created_at: string;
   updated_at: string;

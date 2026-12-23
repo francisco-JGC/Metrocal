@@ -65,6 +65,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Post("/", h.createSession)
 		r.Get("/{id}", h.getSession)
 		r.Put("/{id}/inputs", h.saveInputs)
+		r.Post("/{id}/review", h.reviewSession)
 		r.Post("/{id}/execute", h.executeSession)
 	})
 	r.Route("/v1/runs", func(r chi.Router) {
@@ -79,6 +80,16 @@ func (h *Handler) Routes(r chi.Router) {
 	})
 	h.templateRoutes(r)
 	r.Get("/v1/catalog/functions", h.functionCatalog)
+}
+
+// reviewSession marca la sesión revisada (solo metrólogo o administrador).
+func (h *Handler) reviewSession(w http.ResponseWriter, r *http.Request) {
+	session, err := h.service.ReviewSession(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, session)
 }
 
 // decode lee el cuerpo con un límite y rechaza campos desconocidos.

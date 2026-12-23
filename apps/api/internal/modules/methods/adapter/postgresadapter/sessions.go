@@ -36,12 +36,48 @@ func toSession(row db.MetrocalCalibrationSession) domain.Session {
 		ClientAddress:     row.ClientAddress,
 		CertificateNumber: row.CertificateNumber,
 		Details:           map[string]string{},
+		ReviewedBy:        row.ReviewedBy,
+		ReviewedAt:        optionalTimestamp(row.ReviewedAt),
 		CreatedAt:         timestamp(row.CreatedAt),
 		UpdatedAt:         timestamp(row.UpdatedAt),
 	}
 	_ = json.Unmarshal(row.Inputs, &session.Inputs)
 	_ = json.Unmarshal(row.Details, &session.Details)
 	return session
+}
+
+// ReviewSession marca la sesión revisada y asigna número si no traía.
+func (r *Repository) ReviewSession(
+	ctx context.Context, id, reviewedBy, certificateNumber string,
+) (domain.Session, error) {
+	parsed, err := uuid(id)
+	if err != nil {
+		return domain.Session{}, err
+	}
+	row, err := r.q(ctx).ReviewSession(ctx, db.ReviewSessionParams{
+		ID:                parsed,
+		ReviewedBy:        reviewedBy,
+		CertificateNumber: certificateNumber,
+	})
+	if err != nil {
+		return domain.Session{}, translate(err)
+	}
+	return toSession(row), nil
+}
+
+// NextCertificateIndex incrementa el correlativo anual del prefijo, en la
+// transacción del contexto: sin duplicados bajo concurrencia.
+func (r *Repository) NextCertificateIndex(
+	ctx context.Context, prefix string, year int32,
+) (int32, error) {
+	index, err := r.q(ctx).NextCertificateIndex(ctx, db.NextCertificateIndexParams{
+		Prefix: prefix,
+		Year:   year,
+	})
+	if err != nil {
+		return 0, translate(err)
+	}
+	return index, nil
 }
 
 func toRun(row db.MetrocalCalculationRun) domain.Run {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Session } from '@/features/methods/api/types';
 import { useQuery } from '@tanstack/react-query';
 import { definitionQuery, useLaboratoryRun } from '@/features/methods/api/methods.queries';
 import { apiRequest } from '@/lib/api-client';
@@ -16,6 +17,18 @@ interface CaptureState {
 }
 
 const EMPTY_STATE: CaptureState = { scalars: {}, rows: {}, admin: {} };
+
+/** Claves administrativas que viajan como campos propios de la sesión; el
+ * resto de la identificación va al mapa `details` y lo imprime el
+ * certificado con su misma etiqueta. */
+const SESSION_FIELD_KEYS = new Set([
+  'reference',
+  'certificate_number',
+  'instrument_code',
+  'technician',
+  'client_name',
+  'client_address',
+]);
 
 function storageKey(versionId: string): string {
   return `metrocal.captura.${versionId}`;
@@ -41,6 +54,8 @@ export function useDefinitionCapture(versionId: string) {
   const execution = useLaboratoryRun();
   // El borrador guardado se restaura al montar, con inicializacion perezosa:
   // asi no hay un render extra ni estados intermedios visibles.
+  const [sessionId, setSessionId] = useState('');
+  const [reviewedSession, setReviewedSession] = useState<Session | null>(null);
   const [state, setState] = useState<CaptureState>(() => {
     try {
       const saved = localStorage.getItem(storageKey(versionId));
@@ -149,6 +164,12 @@ export function useDefinitionCapture(versionId: string) {
     const admin = state.admin ?? {};
     const inputs = buildInputs();
     if ((admin['reference'] ?? '').trim() !== '') {
+      // Identificación del instrumento y del servicio: viaja con su etiqueta
+      // al certificado (Marca, Serie, Rango de medida…), jamás se inventa.
+      const details: Record<string, string> = {};
+      for (const [key, value] of Object.entries(admin)) {
+        if (!SESSION_FIELD_KEYS.has(key) && value.trim() !== '') details[key] = value.trim();
+      }
       const session = await apiRequest<{ id: string }>('/v1/sessions', {
         method: 'POST',
         body: {
@@ -159,10 +180,12 @@ export function useDefinitionCapture(versionId: string) {
           client_name: admin['client_name'] ?? '',
           client_address: admin['client_address'] ?? '',
           certificate_number: admin['certificate_number'] ?? '',
-          details: {},
+          details,
           inputs: {},
         },
       });
+      setSessionId(session.id);
+      setReviewedSession(null);
       await apiRequest(`/v1/sessions/${session.id}/inputs`, {
         method: 'PUT',
         body: { inputs },
@@ -170,6 +193,8 @@ export function useDefinitionCapture(versionId: string) {
       execution.mutate({ version_id: versionId, inputs, session_id: session.id });
       return;
     }
+    setSessionId('');
+    setReviewedSession(null);
     execution.mutate({ version_id: versionId, inputs });
   }, [execution, versionId, buildInputs, state.admin]);
 
@@ -182,8 +207,21 @@ export function useDefinitionCapture(versionId: string) {
     }
   }, [versionId]);
 
+  /** Revisión del metrólogo: sella la sesión y asigna número de la serie. */
+  const review = useCallback(async () => {
+    if (!sessionId) return;
+    const reviewed = await apiRequest<Session>(`/v1/sessions/${sessionId}/review`, {
+      method: 'POST',
+      body: {},
+    });
+    setReviewedSession(reviewed);
+  }, [sessionId]);
+
   return {
     definition,
+    sessionId,
+    reviewedSession,
+    review,
     scalarInputs,
     blocks,
     state,

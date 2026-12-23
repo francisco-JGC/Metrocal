@@ -67,3 +67,22 @@ SELECT * FROM metrocal.certificate_draft WHERE id = @id;
 SELECT * FROM metrocal.certificate_draft
 WHERE run_id = @run_id
 ORDER BY created_at DESC;
+
+-- name: ReviewSession :one
+UPDATE metrocal.calibration_session
+SET status = 'approved',
+    reviewed_by = @reviewed_by,
+    reviewed_at = now(),
+    certificate_number = CASE
+        WHEN certificate_number = '' THEN @certificate_number
+        ELSE certificate_number
+    END
+WHERE id = @id
+RETURNING *;
+
+-- name: NextCertificateIndex :one
+INSERT INTO metrocal.certificate_sequence (prefix, year, last_index)
+VALUES (@prefix, @year, 1)
+ON CONFLICT (prefix, year)
+DO UPDATE SET last_index = metrocal.certificate_sequence.last_index + 1
+RETURNING last_index;

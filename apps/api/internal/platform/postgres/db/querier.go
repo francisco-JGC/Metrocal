@@ -65,7 +65,9 @@ type Querier interface {
 	ListUsers(ctx context.Context) ([]MetrocalUserAccount, error)
 	ListVariables(ctx context.Context, versionID pgtype.UUID) ([]MetrocalMethodVariable, error)
 	ListVersionsByMethod(ctx context.Context, methodID pgtype.UUID) ([]MetrocalMethodVersion, error)
+	NextCertificateIndex(ctx context.Context, arg NextCertificateIndexParams) (int32, error)
 	PurgeExpiredRevocations(ctx context.Context) error
+	ReviewSession(ctx context.Context, arg ReviewSessionParams) (MetrocalCalibrationSession, error)
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) error
 	UpdateSessionInputs(ctx context.Context, arg UpdateSessionInputsParams) (MetrocalCalibrationSession, error)
 	UpdateVariableFormula(ctx context.Context, arg UpdateVariableFormulaParams) (MetrocalMethodVariable, error)

@@ -85,6 +85,11 @@ func Authorize(role Role, method, path string) bool {
 	case RoleMetrologo:
 		return !strings.HasPrefix(path, "/v1/auth/users")
 	case RoleTecnico:
+		// El tecnico captura y ejecuta; la REVISION es un acto del metrologo
+		// (segregacion de funciones: quien captura no aprueba su captura).
+		if strings.HasSuffix(path, "/review") {
+			return false
+		}
 		return strings.HasPrefix(path, "/v1/sessions") || strings.HasPrefix(path, "/v1/runs")
 	case RoleAuditor:
 		return false

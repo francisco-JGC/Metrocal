@@ -204,6 +204,8 @@ type MetrocalCalibrationSession struct {
 	ClientAddress     string
 	CertificateNumber string
 	Details           []byte
+	ReviewedBy        string
+	ReviewedAt        pgtype.Timestamptz
 }
 
 type MetrocalCertificateDraft struct {
@@ -226,6 +228,12 @@ type MetrocalCertificateProfile struct {
 	Blocks    []byte
 	CreatedAt pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
+}
+
+type MetrocalCertificateSequence struct {
+	Prefix    string
+	Year      int32
+	LastIndex int32
 }
 
 type MetrocalFormField struct {

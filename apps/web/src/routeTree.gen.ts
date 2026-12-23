@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuditRouteImport } from './routes/audit'
 import { Route as SystemRouteImport } from './routes/system'
 import { Route as TemplatesRouteImport } from './routes/templates'
+import { Route as AnnotationVersionIdRouteImport } from './routes/annotation.$versionId'
 import { Route as CalibrateVersionIdRouteImport } from './routes/calibrate.$versionId'
 import { Route as CaptureSessionIdRouteImport } from './routes/capture.$sessionId'
 import { Route as CertificatesVersionIdRouteImport } from './routes/certificates.$versionId'
@@ -44,6 +45,11 @@ const SystemRoute = SystemRouteImport.update({
 const TemplatesRoute = TemplatesRouteImport.update({
   id: '/templates',
   path: '/templates',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AnnotationVersionIdRoute = AnnotationVersionIdRouteImport.update({
+  id: '/annotation/$versionId',
+  path: '/annotation/$versionId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CalibrateVersionIdRoute = CalibrateVersionIdRouteImport.update({
@@ -112,6 +118,7 @@ export interface FileRoutesByFullPath {
   '/audit': typeof AuditRoute
   '/system': typeof SystemRoute
   '/templates': typeof TemplatesRoute
+  '/annotation/$versionId': typeof AnnotationVersionIdRoute
   '/calibrate/$versionId': typeof CalibrateVersionIdRoute
   '/capture/$sessionId': typeof CaptureSessionIdRoute
   '/certificates/$versionId': typeof CertificatesVersionIdRoute
@@ -130,6 +137,7 @@ export interface FileRoutesByTo {
   '/audit': typeof AuditRoute
   '/system': typeof SystemRoute
   '/templates': typeof TemplatesRoute
+  '/annotation/$versionId': typeof AnnotationVersionIdRoute
   '/calibrate/$versionId': typeof CalibrateVersionIdRoute
   '/capture/$sessionId': typeof CaptureSessionIdRoute
   '/certificates/$versionId': typeof CertificatesVersionIdRoute
@@ -149,6 +157,7 @@ export interface FileRoutesById {
   '/audit': typeof AuditRoute
   '/system': typeof SystemRoute
   '/templates': typeof TemplatesRoute
+  '/annotation/$versionId': typeof AnnotationVersionIdRoute
   '/calibrate/$versionId': typeof CalibrateVersionIdRoute
   '/capture/$sessionId': typeof CaptureSessionIdRoute
   '/certificates/$versionId': typeof CertificatesVersionIdRoute
@@ -169,6 +178,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/system'
     | '/templates'
+    | '/annotation/$versionId'
     | '/calibrate/$versionId'
     | '/capture/$sessionId'
     | '/certificates/$versionId'
@@ -187,6 +197,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/system'
     | '/templates'
+    | '/annotation/$versionId'
     | '/calibrate/$versionId'
     | '/capture/$sessionId'
     | '/certificates/$versionId'
@@ -205,6 +216,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/system'
     | '/templates'
+    | '/annotation/$versionId'
     | '/calibrate/$versionId'
     | '/capture/$sessionId'
     | '/certificates/$versionId'
@@ -224,6 +236,7 @@ export interface RootRouteChildren {
   AuditRoute: typeof AuditRoute
   SystemRoute: typeof SystemRoute
   TemplatesRoute: typeof TemplatesRoute
+  AnnotationVersionIdRoute: typeof AnnotationVersionIdRoute
   CalibrateVersionIdRoute: typeof CalibrateVersionIdRoute
   CaptureSessionIdRoute: typeof CaptureSessionIdRoute
   CertificatesVersionIdRoute: typeof CertificatesVersionIdRoute
@@ -266,6 +279,13 @@ declare module '@tanstack/react-router' {
       path: '/templates'
       fullPath: '/templates'
       preLoaderRoute: typeof TemplatesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/annotation/$versionId': {
+      id: '/annotation/$versionId'
+      path: '/annotation/$versionId'
+      fullPath: '/annotation/$versionId'
+      preLoaderRoute: typeof AnnotationVersionIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/calibrate/$versionId': {
@@ -360,6 +380,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuditRoute: AuditRoute,
   SystemRoute: SystemRoute,
   TemplatesRoute: TemplatesRoute,
+  AnnotationVersionIdRoute: AnnotationVersionIdRoute,
   CalibrateVersionIdRoute: CalibrateVersionIdRoute,
   CaptureSessionIdRoute: CaptureSessionIdRoute,
   CertificatesVersionIdRoute: CertificatesVersionIdRoute,

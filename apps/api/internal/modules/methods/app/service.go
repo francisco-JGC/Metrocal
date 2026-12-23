@@ -10,9 +10,11 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/certificate"
 	"github.com/metrocal/platform/apps/api/internal/modules/methods/domain"
+	"github.com/metrocal/platform/apps/api/internal/platform/identity"
 )
 
 // Service orquesta la configuración y la ejecución de métodos.
@@ -708,6 +710,72 @@ func (s *Service) SaveInputs(
 		return domain.Session{}, err
 	}
 	return session, nil
+}
+
+// certificatePrefix deriva la letra de la serie del código del método:
+// NI-MCIT-B-01 → B. Sin letra reconocible no se asigna numeración.
+func certificatePrefix(methodCode string) string {
+	parts := strings.Split(methodCode, "-")
+	if len(parts) >= 3 && len(parts[2]) >= 1 && len(parts[2]) <= 3 {
+		return strings.ToUpper(parts[2])
+	}
+	return ""
+}
+
+// ReviewSession marca la sesión como revisada por el metrólogo autenticado y
+// le asigna número de la serie anual (NI-MC-B-0001-2026) si no traía uno.
+//
+// La identidad sale SIEMPRE de la sesión autenticada (nunca del cuerpo de la
+// petición) y la revisión es idempotente: una sesión ya revisada se devuelve
+// tal cual. El certificado sigue siendo BORRADOR: la emisión es de Metrocal.
+func (s *Service) ReviewSession(ctx context.Context, sessionID string) (domain.Session, error) {
+	principal, ok := identity.FromContext(ctx)
+	if !ok {
+		return domain.Session{}, fmt.Errorf("%w: revisión sin identidad autenticada", domain.ErrNotFound)
+	}
+	current, err := s.sessions.GetSession(ctx, sessionID)
+	if err != nil {
+		return domain.Session{}, err
+	}
+	if current.ReviewedAt != nil {
+		return current, nil
+	}
+	definition, err := s.GetDefinition(ctx, current.VersionID)
+	if err != nil {
+		return domain.Session{}, err
+	}
+
+	var reviewed domain.Session
+	err = s.atomic(ctx, func(ctx context.Context) error {
+		number := current.CertificateNumber
+		if number == "" {
+			prefix := certificatePrefix(definition.Method.Code)
+			if prefix == "" {
+				return fmt.Errorf("%w: el código %q no permite derivar la serie",
+					domain.ErrInvalidKey, definition.Method.Code)
+			}
+			year := int32(time.Now().UTC().Year())
+			index, err := s.sessions.NextCertificateIndex(ctx, prefix, year)
+			if err != nil {
+				return err
+			}
+			number = fmt.Sprintf("NI-MC-%s-%04d-%d", prefix, index, year)
+		}
+		var err error
+		reviewed, err = s.sessions.ReviewSession(ctx, sessionID, principal.Label, number)
+		if err != nil {
+			return err
+		}
+		return s.audit(ctx, "session.review", "calibration_session", sessionID,
+			map[string]any{
+				"certificate_number": reviewed.CertificateNumber,
+				"status":             reviewed.Status,
+			})
+	})
+	if err != nil {
+		return domain.Session{}, err
+	}
+	return reviewed, nil
 }
 
 // ExecuteOptions configura una ejecución.

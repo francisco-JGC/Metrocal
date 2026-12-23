@@ -35,3 +35,24 @@ func TestAuthorizePolicy(t *testing.T) {
 		}
 	}
 }
+
+// La revisión de una sesión es del metrólogo: el técnico captura, no aprueba.
+func TestAuthorizeReviewSegregation(t *testing.T) {
+	path := "/v1/sessions/abc/review"
+	if Authorize(RoleTecnico, "POST", path) {
+		t.Fatal("el técnico no debe poder revisar")
+	}
+	if !Authorize(RoleMetrologo, "POST", path) {
+		t.Fatal("el metrólogo debe poder revisar")
+	}
+	if !Authorize(RoleAdmin, "POST", path) {
+		t.Fatal("el administrador debe poder revisar")
+	}
+	if Authorize(RoleAuditor, "POST", path) {
+		t.Fatal("el auditor no escribe")
+	}
+	// La captura normal del técnico no cambia.
+	if !Authorize(RoleTecnico, "PUT", "/v1/sessions/abc/inputs") {
+		t.Fatal("el técnico debe seguir capturando")
+	}
+}

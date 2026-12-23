@@ -132,7 +132,7 @@ INSERT INTO metrocal.calibration_session (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $9
 )
-RETURNING id, version_id, reference, instrument_code, technician, status, inputs, created_at, updated_at, client_name, client_address, certificate_number, details
+RETURNING id, version_id, reference, instrument_code, technician, status, inputs, created_at, updated_at, client_name, client_address, certificate_number, details, reviewed_by, reviewed_at
 `
 
 type CreateSessionParams struct {
@@ -174,6 +174,8 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (M
 		&i.ClientAddress,
 		&i.CertificateNumber,
 		&i.Details,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
 	)
 	return i, err
 }
@@ -258,7 +260,7 @@ func (q *Queries) GetRun(ctx context.Context, id pgtype.UUID) (MetrocalCalculati
 }
 
 const getSession = `-- name: GetSession :one
-SELECT id, version_id, reference, instrument_code, technician, status, inputs, created_at, updated_at, client_name, client_address, certificate_number, details FROM metrocal.calibration_session WHERE id = $1
+SELECT id, version_id, reference, instrument_code, technician, status, inputs, created_at, updated_at, client_name, client_address, certificate_number, details, reviewed_by, reviewed_at FROM metrocal.calibration_session WHERE id = $1
 `
 
 func (q *Queries) GetSession(ctx context.Context, id pgtype.UUID) (MetrocalCalibrationSession, error) {
@@ -278,6 +280,8 @@ func (q *Queries) GetSession(ctx context.Context, id pgtype.UUID) (MetrocalCalib
 		&i.ClientAddress,
 		&i.CertificateNumber,
 		&i.Details,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
 	)
 	return i, err
 }
@@ -413,7 +417,7 @@ func (q *Queries) ListRunsByVersion(ctx context.Context, arg ListRunsByVersionPa
 }
 
 const listSessions = `-- name: ListSessions :many
-SELECT id, version_id, reference, instrument_code, technician, status, inputs, created_at, updated_at, client_name, client_address, certificate_number, details FROM metrocal.calibration_session
+SELECT id, version_id, reference, instrument_code, technician, status, inputs, created_at, updated_at, client_name, client_address, certificate_number, details, reviewed_by, reviewed_at FROM metrocal.calibration_session
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $1
 `
@@ -446,6 +450,8 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]M
 			&i.ClientAddress,
 			&i.CertificateNumber,
 			&i.Details,
+			&i.ReviewedBy,
+			&i.ReviewedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -457,11 +463,73 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]M
 	return items, nil
 }
 
+const nextCertificateIndex = `-- name: NextCertificateIndex :one
+INSERT INTO metrocal.certificate_sequence (prefix, year, last_index)
+VALUES ($1, $2, 1)
+ON CONFLICT (prefix, year)
+DO UPDATE SET last_index = metrocal.certificate_sequence.last_index + 1
+RETURNING last_index
+`
+
+type NextCertificateIndexParams struct {
+	Prefix string
+	Year   int32
+}
+
+func (q *Queries) NextCertificateIndex(ctx context.Context, arg NextCertificateIndexParams) (int32, error) {
+	row := q.db.QueryRow(ctx, nextCertificateIndex, arg.Prefix, arg.Year)
+	var last_index int32
+	err := row.Scan(&last_index)
+	return last_index, err
+}
+
+const reviewSession = `-- name: ReviewSession :one
+UPDATE metrocal.calibration_session
+SET status = 'approved',
+    reviewed_by = $1,
+    reviewed_at = now(),
+    certificate_number = CASE
+        WHEN certificate_number = '' THEN $2
+        ELSE certificate_number
+    END
+WHERE id = $3
+RETURNING id, version_id, reference, instrument_code, technician, status, inputs, created_at, updated_at, client_name, client_address, certificate_number, details, reviewed_by, reviewed_at
+`
+
+type ReviewSessionParams struct {
+	ReviewedBy        string
+	CertificateNumber string
+	ID                pgtype.UUID
+}
+
+func (q *Queries) ReviewSession(ctx context.Context, arg ReviewSessionParams) (MetrocalCalibrationSession, error) {
+	row := q.db.QueryRow(ctx, reviewSession, arg.ReviewedBy, arg.CertificateNumber, arg.ID)
+	var i MetrocalCalibrationSession
+	err := row.Scan(
+		&i.ID,
+		&i.VersionID,
+		&i.Reference,
+		&i.InstrumentCode,
+		&i.Technician,
+		&i.Status,
+		&i.Inputs,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ClientName,
+		&i.ClientAddress,
+		&i.CertificateNumber,
+		&i.Details,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+	)
+	return i, err
+}
+
 const updateSessionInputs = `-- name: UpdateSessionInputs :one
 UPDATE metrocal.calibration_session
 SET inputs = $1, status = $2
 WHERE id = $3
-RETURNING id, version_id, reference, instrument_code, technician, status, inputs, created_at, updated_at, client_name, client_address, certificate_number, details
+RETURNING id, version_id, reference, instrument_code, technician, status, inputs, created_at, updated_at, client_name, client_address, certificate_number, details, reviewed_by, reviewed_at
 `
 
 type UpdateSessionInputsParams struct {
@@ -487,6 +555,8 @@ func (q *Queries) UpdateSessionInputs(ctx context.Context, arg UpdateSessionInpu
 		&i.ClientAddress,
 		&i.CertificateNumber,
 		&i.Details,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
 	)
 	return i, err
 }

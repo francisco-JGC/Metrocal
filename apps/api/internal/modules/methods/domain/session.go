@@ -18,6 +18,10 @@ type Session struct {
 	CertificateNumber string                 `json:"certificate_number"`
 	Details           map[string]string      `json:"details"`
 	Status            string                 `json:"status"`
+	// Revisión del metrólogo: identidad de la sesión autenticada, sellada
+	// una sola vez. El certificado sigue siendo borrador.
+	ReviewedBy string     `json:"reviewed_by,omitempty"`
+	ReviewedAt *time.Time `json:"reviewed_at,omitempty"`
 	Inputs            map[string]EngineValue `json:"inputs"`
 	CreatedAt         time.Time              `json:"created_at"`
 	UpdatedAt         time.Time              `json:"updated_at"`
@@ -78,6 +82,8 @@ type SessionRepository interface {
 	GetSession(ctx context.Context, id string) (Session, error)
 	ListSessions(ctx context.Context, limit, offset int32) ([]Session, error)
 	SaveInputs(ctx context.Context, id string, inputs map[string]EngineValue, status string) (Session, error)
+	ReviewSession(ctx context.Context, id, reviewedBy, certificateNumber string) (Session, error)
+	NextCertificateIndex(ctx context.Context, prefix string, year int32) (int32, error)
 
 	CreateRun(ctx context.Context, run Run) (Run, error)
 	GetRun(ctx context.Context, id string) (Run, error)

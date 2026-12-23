@@ -426,7 +426,7 @@ Deuda anotada: el OpenAPI público (`packages/contracts/openapi/metrocal-api.yam
 sigue en fase 0 (solo salud) — documenta la deuda de TODOS los módulos de
 negocio, no solo de este.
 
-## Certificado con el formato real · **EN CURSO (PDF completado)**
+## Certificado con el formato real y asistente de captura · **COMPLETADA**
 
 Iniciada el 23 de diciembre de 2026 con el proyecto de producción de Metrocal
 como referencia (confidencial, `references/grupometrocal`; análisis en
@@ -461,9 +461,31 @@ Completado (B14–B25 del análisis de brechas):
   Metrocal.
 - Perfiles recargables con `scripts/load-certificate-profiles.py`.
 
-Pendiente de la fase (asistente y ciclo de vida: B1–B13): orden físico de
-etapas, selector de masas por código, campos del instrumento, validaciones,
-estados de revisión y numeración NI-MC-B-####-AAAA.
+### Asistente y ciclo de vida (B1–B13) · completado el mismo día
+
+- **Orden físico del laboratorio** en el asistente: Identificación → Ambiente →
+  **Excentricidad → Repetibilidad → Puntos de calibración** → Resultados; la
+  composición de masas de cada punto vive plegada dentro de «Puntos de
+  calibración», con **selección por código del catálogo** (datalist con aviso
+  «código fuera del catálogo», jamás omisión silenciosa). El equipo ambiental
+  también se elige del catálogo de termohigrómetros.
+- **Identificación de primera clase**: campos del instrumento y del servicio
+  (objeto, marca, modelo, serie, rango, lugar, fechas, código de servicio)
+  que viajan con su etiqueta al bloque de identificación del certificado.
+  Validaciones no bloqueantes: rango mín<máx y fechas AAAA-MM-DD.
+- **Posiciones de excentricidad etiquetadas** (Centro, Frente, Atrás,
+  Izquierda, Derecha).
+- **Hoja de anotación de campo imprimible** (`/annotation/:versión`): el
+  formulario en blanco con las mismas pruebas y orden del asistente.
+- **Revisión del metrólogo** (migración 00012): `POST /v1/sessions/{id}/review`
+  sella la sesión (identidad de la SESIÓN autenticada, nunca del cuerpo) y
+  asigna número de la **serie anual transaccional** `NI-MC-B-####-AAAA`
+  (verificado: 0001 → 0002, idempotente, 403 al técnico — segregación de
+  funciones probada en `user_test.go`). El documento sigue siendo BORRADOR.
+- E2E actualizados al orden nuevo; demo-journey cubre revisión y número.
+
+Pendiente de la fase: B13 (envío por correo al cliente — requiere
+autorización expresa) y B26 (QR de verificación).
 
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 

@@ -39,33 +39,43 @@ test('recorrido completo de demostración', async ({ page }) => {
     c_general_i6: '20.1', c_general_i7: '20.3', c_general_i11: '45',
     c_general_i12: '46', c_general_i16: '1013', c_general_i17: '1012',
   });
-  await stage('3. Patrones').click();
-  await page.getByRole('button', { name: 'Añadir fila' }).first().click();
-  await page.getByLabel('comp_punto_1 fila 1 codigo').fill('NI-MCPM-JM-02 (200g)');
-  await page.getByRole('button', { name: 'Añadir fila' }).last().click();
-  await page.getByLabel('empuje fila 1 codigo').fill('NI-MCPM-JM-02 (200g)');
-  await stage('4. Puntos de calibración').click();
-  await page.getByLabel('linealidad fila 1 indicacion').fill('0');
-  await page.getByLabel('linealidad fila 1 sin_carga').fill('0');
-  await page.getByLabel('linealidad fila 2 indicacion').fill('200.01');
-  await page.getByLabel('linealidad fila 2 sin_carga').fill('0');
-  await stage('5. Repetibilidad').click();
-  await fill({ PuntoRep: '1' });
-  for (let row = 1; row <= 5; row += 1) {
-    await page.getByLabel(`repetibilidad fila ${row} indicacion`).fill('200.0');
-    await page.getByLabel(`repetibilidad fila ${row} sin_carga`).fill('0');
-  }
-  await stage('6. Excentricidad').click();
+  // Orden físico del laboratorio: excentricidad → repetibilidad → puntos.
+  await stage('3. Excentricidad').click();
   await fill({ PuntoEcc: '1' });
   for (let row = 1; row <= 5; row += 1) {
     await page.getByLabel(`excentricidad fila ${row} indicacion`).fill('200.0');
     await page.getByLabel(`excentricidad fila ${row} sin_carga`).fill('0');
   }
+  await stage('4. Repetibilidad').click();
+  await fill({ PuntoRep: '1' });
+  for (let row = 1; row <= 5; row += 1) {
+    await page.getByLabel(`repetibilidad fila ${row} indicacion`).fill('200.0');
+    await page.getByLabel(`repetibilidad fila ${row} sin_carga`).fill('0');
+  }
+  await stage('5. Puntos de calibración').click();
+  await page.getByLabel('linealidad fila 1 indicacion').fill('0');
+  await page.getByLabel('linealidad fila 1 sin_carga').fill('0');
+  await page.getByLabel('linealidad fila 2 indicacion').fill('200.01');
+  await page.getByLabel('linealidad fila 2 sin_carga').fill('0');
+  await page.getByText(/^Composición del punto 1\s/).click();
+  await page.getByRole('button', { name: 'Añadir fila' }).first().click();
+  await page.getByLabel('comp_punto_1 fila 1 codigo').fill('NI-MCPM-JM-02 (200g)');
+  await page.getByText('Patrones en uso (para el empuje del aire)').click();
+  await page.getByRole('button', { name: 'Añadir fila' }).last().click();
+  await page.getByLabel('empuje fila 1 codigo').fill('NI-MCPM-JM-02 (200g)');
 
   // 7-8. Procesar y consultar resultados por punto.
-  await stage('7. Resultados').click();
+  await stage('6. Resultados').click();
   await page.getByRole('button', { name: 'Procesar calibración' }).click();
   await expect(page.getByText('Resultados por punto')).toBeVisible({ timeout: 60_000 });
+
+  // Revisión del metrólogo: sella la sesión y asigna número de la serie
+  // anual (NI-MC-B-####-AAAA); el documento sigue siendo borrador.
+  await page.getByRole('button', { name: 'Marcar revisada y asignar número' }).click();
+  await expect(page.getByText(/NI-MC-B-\d{4}(-\d+)?-\d{4}|DEMO-J-001/).first()).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText('revisada').first()).toBeVisible();
 
   // 9. Auditar una operación matemática (traza bajo "avanzado").
   await page.getByText('Auditoría matemática de la ejecución').click();
