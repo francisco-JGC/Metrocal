@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { ArrowLeft, ArrowRight, Eraser, FileText, Play } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -19,7 +19,13 @@ import { useSession } from '@/features/auth/hooks/use-session';
 import { TraceView } from '@/features/audit/components/trace-view';
 import type { Variable } from '@/features/methods/api/types';
 
+interface CalibrateSearch {
+  session?: string;
+}
+
 export const Route = createFileRoute('/calibrate/$versionId')({
+  validateSearch: (search: Record<string, unknown>): CalibrateSearch =>
+    typeof search['session'] === 'string' ? { session: search['session'] } : {},
   loader: ({ context, params }) =>
     context.queryClient.ensureQueryData(definitionQuery(params.versionId)),
   component: CalibratePage,
@@ -110,12 +116,34 @@ const STAGE_HELP: Record<StageKey, string> = {
  */
 function CalibratePage() {
   const { versionId } = Route.useParams();
+  const search = Route.useSearch();
   const capture = useDefinitionCapture(versionId);
   const session = useSession();
   const definition = capture.definition.data;
   const [stage, setStage] = useState<StageKey>('identificacion');
   const [profile, setProfile] = useState('');
   const generatePDF = useGenerateCertificatePDF(capture.run?.id ?? '');
+
+  // «Continuar» desde Calibraciones: hidrata la captura con la sesión del
+  // servidor (una sola vez; después manda el borrador local).
+  const hydratedFrom = useRef('');
+  useEffect(() => {
+    const wanted = search.session ?? '';
+    if (!wanted || hydratedFrom.current === wanted || capture.sessionId === wanted) return;
+    hydratedFrom.current = wanted;
+    void (async () => {
+      const held = await import('@/lib/api-client').then(({ apiRequest }) =>
+        apiRequest<import('@/features/methods/api/types').Session>(`/v1/sessions/${wanted}`),
+      );
+      capture.loadFromSession(held);
+    })();
+  }, [search.session, capture]);
+
+  // Avanzar (o cambiar de etapa) = guardar en el servidor via la cola.
+  const goToStage = (key: StageKey) => {
+    setStage(key);
+    void capture.syncStage();
+  };
 
   const scalarsByStage = useMemo(() => {
     const groups = new Map<StageKey, Variable[]>();
@@ -219,7 +247,9 @@ function CalibratePage() {
         </Link>
         <h1 className="text-lg font-semibold">Calibración paso a paso</h1>
         <p className="text-muted-foreground text-sm">
-          El borrador se guarda automáticamente en este dispositivo.
+          El borrador se guarda en este dispositivo y, con la referencia rellena, cada
+          avance de etapa lo envía también al servidor (sin conexión queda en cola y se
+          sincroniza solo).
         </p>
       </header>
 
@@ -229,7 +259,7 @@ function CalibratePage() {
           <button
             key={item.key}
             type="button"
-            onClick={() => setStage(item.key)}
+            onClick={() => goToStage(item.key)}
             className={
               'rounded-full px-3 py-1.5 text-xs ' +
               (item.key === stage
@@ -534,7 +564,7 @@ function CalibratePage() {
         <Button
           variant="outline"
           disabled={stageIndex === 0}
-          onClick={() => setStage(STAGES[stageIndex - 1]!.key)}
+          onClick={() => goToStage(STAGES[stageIndex - 1]!.key)}
         >
           <ArrowLeft aria-hidden />
           Anterior
@@ -542,7 +572,7 @@ function CalibratePage() {
         <Button
           variant="outline"
           disabled={stageIndex === STAGES.length - 1}
-          onClick={() => setStage(STAGES[stageIndex + 1]!.key)}
+          onClick={() => goToStage(STAGES[stageIndex + 1]!.key)}
         >
           Siguiente
           <ArrowRight aria-hidden />

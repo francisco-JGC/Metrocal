@@ -13,6 +13,10 @@ test('el técnico captura, recupera el borrador y procesa', async ({ page }) => 
   await page.goto(`/calibrate/${versionId}`);
   await expect(page.getByText('Calibración paso a paso')).toBeVisible();
 
+  // Con referencia rellena, cada avance de etapa guarda también en el servidor.
+  const reference = `TEC-${Date.now()}`;
+  await page.locator('#adm-reference').fill(reference);
+
   // Etapa 1: identificación (instrumento); etapa 2: ambiente.
   const stage = (name: string) => page.getByRole('button', { name, exact: false });
   const values: Record<string, string> = {
@@ -85,6 +89,28 @@ test('el técnico captura, recupera el borrador y procesa', async ({ page }) => 
   await expect(page.locator('#in-c_general_i6')).toHaveValue('20.1');
   await stage('4. Repetibilidad').click();
   await expect(page.getByLabel('repetibilidad fila 1 indicacion')).toHaveValue('200.00');
+
+  // «Avanzar = guardar»: la captura ya vive en el servidor. Se borra el
+  // borrador local y se CONTINÚA desde Calibraciones: todo vuelve del servidor.
+  await stage('2. Condiciones ambientales').click(); // sincroniza el estado final
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('/calibrations');
+  await expect(page.getByText(reference).first()).toBeVisible({ timeout: 20_000 });
+  await page
+    .locator('li', { hasText: reference })
+    .getByRole('link', { name: 'Continuar' })
+    .click();
+  await expect(page.getByText('Calibración paso a paso')).toBeVisible();
+  await stage('2. Condiciones ambientales').click();
+  await expect(page.locator('#in-c_general_i6')).toHaveValue('20.1', { timeout: 15_000 });
+  await stage('4. Repetibilidad').click();
+  // El servidor devuelve el NÚMERO (200), no el texto tecleado (200.00): el
+  // valor es idéntico; los decimales de presentación los pone la resolución.
+  await expect(page.getByLabel('repetibilidad fila 1 indicacion')).toHaveValue('200');
+  // Las finales se recapturan (no se habían sincronizado todavía).
+  await stage('2. Condiciones ambientales').click();
+  await fill(finalValues);
 
   // Procesar en el motor real y consultar los resultados por punto.
   await stage('6. Resultados').click();

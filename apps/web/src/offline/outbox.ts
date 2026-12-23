@@ -42,6 +42,34 @@ export async function enqueue(input: EnqueueInput): Promise<OutboxOperation> {
   return operation;
 }
 
+/**
+ * Encola con semantica "gana la ultima": si la operacion logica ya existe y
+ * no esta en vuelo, se reemplaza su carga con la mas reciente. Para guardados
+ * repetidos del mismo recurso (p. ej. las entradas de una sesion) evita que
+ * la cola acumule versiones viejas.
+ */
+export async function enqueueLatest(input: EnqueueInput): Promise<OutboxOperation> {
+  const db = await getDb();
+  const existing = await db.get('outbox', input.operationId);
+  const now = input.now ?? Date.now();
+  if (existing) {
+    // La carga SIEMPRE se actualiza, incluso en vuelo: el drenaje detecta por
+    // `updatedAt` que hubo una escritura durante el envio y reencola en vez
+    // de eliminar. Asi jamas se pierde la ultima version.
+    const refreshed: OutboxOperation = {
+      ...existing,
+      payload: input.payload,
+      status: existing.status === 'in_flight' ? 'in_flight' : 'pending',
+      nextAttemptAt: existing.status === 'in_flight' ? existing.nextAttemptAt : now,
+      updatedAt: now,
+      lastError: null,
+    };
+    await db.put('outbox', refreshed);
+    return refreshed;
+  }
+  return enqueue(input);
+}
+
 /** Operaciones listas para intentar sincronizacion, en orden de creacion (FIFO). */
 export async function dueOperations(now: number = Date.now()): Promise<OutboxOperation[]> {
   const db = await getDb();
@@ -70,6 +98,12 @@ export async function markStatus(
     // Un conflicto NO se reintenta solo: exige decision del usuario.
     nextAttemptAt: status === 'failed' ? now + backoffDelayMs(attempts) : op.nextAttemptAt,
   });
+}
+
+/** Recupera una operacion por su clave de idempotencia. */
+export async function getOperation(operationId: string): Promise<OutboxOperation | undefined> {
+  const db = await getDb();
+  return db.get('outbox', operationId);
 }
 
 export async function remove(operationId: string): Promise<void> {

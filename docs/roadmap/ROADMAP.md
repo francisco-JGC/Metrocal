@@ -514,6 +514,28 @@ como el Excel del sistema real, pero auditable.
   ~12 min a ~1 min tras corregir el límite de tasa del gateway, que
   estrangulaba la verificación de sesión), `make lint` 0, motor intacto.
 
+## Avanzar = guardar (captura con cola offline) · **COMPLETADA**
+
+Ejecutada el 23 de diciembre de 2026, replicando el principio de la app de
+campo real: cada avance de etapa guarda en el servidor.
+
+- Con la referencia rellena, el asistente crea UNA sesión (reutilizada, ya no
+  una por ejecución) y cada cambio de etapa deja las entradas en la **cola
+  idempotente de la fase 0** (`src/offline/outbox.ts`), que por fin quedó
+  cableada: `enqueueLatest` (gana la última escritura, incluso con la
+  operación en vuelo — carrera corregida y cubierta por prueba unitaria) y
+  un drenador (`src/offline/sync.ts`) que corre siempre (banner de
+  conectividad muestra lo pendiente). Sin conexión, la captura espera en la
+  cola y se sincroniza sola.
+- **Continuar**: desde Calibraciones, una sesión en curso se reabre en el
+  asistente hidratada DESDE EL SERVIDOR (`?session=`), aunque el dispositivo
+  haya perdido el borrador local. Cubierto en E2E (se borra localStorage y se
+  continúa).
+- Nota honesta: el servidor devuelve números (200), no el texto tecleado
+  (200.00); los decimales de presentación los pone la regla de la resolución.
+- Pendiente consciente: crear la sesión exige conexión (el id lo genera el
+  servidor); sin red la captura sigue local y sube después.
+
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 
 Pendiente: pantallas de los módulos empresariales, formularios dinámicos,

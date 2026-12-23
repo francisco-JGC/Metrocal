@@ -92,6 +92,17 @@ function CalibrationsPage() {
                     <span className="font-mono text-xs">{item.certificate_number}</span>
                   ) : null}
                   <Badge variant={status.variant}>{status.label}</Badge>
+                  {['draft', 'captured'].includes(item.status) ? (
+                    <Button size="sm" asChild>
+                      <Link
+                        to="/calibrate/$versionId"
+                        params={{ versionId: item.version_id }}
+                        search={{ session: item.id }}
+                      >
+                        Continuar
+                      </Link>
+                    </Button>
+                  ) : null}
                   <Button size="sm" variant="outline" asChild>
                     <Link to="/certificates" search={{ session: item.id }}>
                       Certificado

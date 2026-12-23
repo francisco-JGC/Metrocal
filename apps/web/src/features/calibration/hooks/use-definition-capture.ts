@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Session } from '@/features/methods/api/types';
 import { useQuery } from '@tanstack/react-query';
 import { definitionQuery, useLaboratoryRun } from '@/features/methods/api/methods.queries';
 import { apiRequest } from '@/lib/api-client';
-import type { Block, Definition, EngineValue, Variable } from '@/features/methods/api/types';
+import { enqueueLatest } from '@/offline/outbox';
+import { drainOutbox } from '@/offline/sync';
+import { toFormValue } from '@/features/methods/api/engine-values';
+import type { Block, Definition, EngineValue, Session, Variable } from '@/features/methods/api/types';
 
 /** Fila de captura de un bloque: valor textual por columna. */
 export type BlockRow = Record<string, string>;
@@ -14,6 +16,8 @@ interface CaptureState {
   rows: Record<string, BlockRow[]>;
   /** Identificación administrativa: viaja a la sesión y al certificado. */
   admin: Record<string, string>;
+  /** Sesión del servidor ya creada para esta captura (se reutiliza). */
+  sessionId?: string;
 }
 
 const EMPTY_STATE: CaptureState = { scalars: {}, rows: {}, admin: {} };
@@ -54,7 +58,6 @@ export function useDefinitionCapture(versionId: string) {
   const execution = useLaboratoryRun();
   // El borrador guardado se restaura al montar, con inicializacion perezosa:
   // asi no hay un render extra ni estados intermedios visibles.
-  const [sessionId, setSessionId] = useState('');
   const [reviewedSession, setReviewedSession] = useState<Session | null>(null);
   const [state, setState] = useState<CaptureState>(() => {
     try {
@@ -154,6 +157,108 @@ export function useDefinitionCapture(versionId: string) {
     setState((prev) => ({ ...prev, admin: { ...prev.admin, [key]: value } }));
   }, []);
 
+  /** Campos propios de la sesión; el resto de la identificación va a details. */
+  const sessionBody = useCallback(() => {
+    const admin = state.admin ?? {};
+    const details: Record<string, string> = {};
+    for (const [key, value] of Object.entries(admin)) {
+      if (!SESSION_FIELD_KEYS.has(key) && value.trim() !== '') details[key] = value.trim();
+    }
+    return {
+      version_id: versionId,
+      reference: admin['reference'] ?? '',
+      instrument_code: admin['instrument_code'] ?? '',
+      technician: admin['technician'] ?? '',
+      client_name: admin['client_name'] ?? '',
+      client_address: admin['client_address'] ?? '',
+      certificate_number: admin['certificate_number'] ?? '',
+      details,
+      inputs: {},
+    };
+  }, [state.admin, versionId]);
+
+  /**
+   * Garantiza la sesión del servidor (una sola por captura, reutilizada).
+   * Crear una sesión exige conexión; sin ella la captura sigue local y se
+   * sincroniza en cuanto exista la sesión.
+   */
+  const ensureSession = useCallback(async (): Promise<string> => {
+    if (state.sessionId) return state.sessionId;
+    if (((state.admin ?? {})['reference'] ?? '').trim() === '') return '';
+    if (!navigator.onLine) return '';
+    const session = await apiRequest<{ id: string }>('/v1/sessions', {
+      method: 'POST',
+      body: sessionBody(),
+    });
+    setState((prev) => ({ ...prev, sessionId: session.id }));
+    return session.id;
+  }, [state.sessionId, state.admin, sessionBody]);
+
+  /**
+   * «Avanzar = guardar»: cada cambio de etapa deja las entradas en la cola
+   * idempotente (gana la última) y se drena de inmediato si hay conexión.
+   * Sin conexión, la operación espera en la cola (visible en el banner).
+   */
+  const syncStage = useCallback(async () => {
+    try {
+      const sessionId = await ensureSession();
+      if (!sessionId) return;
+      await enqueueLatest({
+        operationId: `session-inputs-${sessionId}`,
+        resourcePath: `/v1/sessions/${sessionId}/inputs`,
+        method: 'PUT',
+        payload: { inputs: buildInputs() },
+      });
+      void drainOutbox();
+    } catch {
+      // El guardado local ya protege la captura; el servidor llegará después.
+    }
+  }, [ensureSession, buildInputs]);
+
+  /** Hidrata la captura desde una sesión guardada en el servidor. */
+  const loadFromSession = useCallback(
+    (session: Session) => {
+      const scalars: Record<string, string> = {};
+      for (const variable of scalarInputs) {
+        const held = session.inputs[variable.key];
+        if (held) scalars[variable.key] = toFormValue(held);
+      }
+      const rows: Record<string, BlockRow[]> = {};
+      for (const { block, columns } of blocks) {
+        const perColumn: Record<string, string[]> = {};
+        let length = 0;
+        for (const column of columns) {
+          const held = session.inputs[`${block.name}__${column.key}`];
+          if (held?.kind !== 'array') continue;
+          const texts = held.value.map((element) =>
+            element.kind === 'number' || element.kind === 'text' ? String(element.value) : '',
+          );
+          perColumn[column.key] = texts;
+          length = Math.max(length, texts.length);
+        }
+        if (length === 0) continue;
+        rows[block.name] = Array.from({ length }, (_, index) => {
+          const row: BlockRow = {};
+          for (const [column, texts] of Object.entries(perColumn)) {
+            if (texts[index]) row[column] = texts[index];
+          }
+          return row;
+        });
+      }
+      const admin: Record<string, string> = {
+        reference: session.reference,
+        instrument_code: session.instrument_code,
+        technician: session.technician,
+        client_name: session.client_name ?? '',
+        client_address: session.client_address ?? '',
+        certificate_number: session.certificate_number ?? '',
+        ...session.details,
+      };
+      setState({ scalars, rows, admin, sessionId: session.id });
+    },
+    [scalarInputs, blocks],
+  );
+
   /**
    * Procesa la calibración. Con identificación administrativa rellena se crea
    * una sesión real (referencia, cliente, número provisional…) y se ejecuta
@@ -161,42 +266,19 @@ export function useDefinitionCapture(versionId: string) {
    * una ejecución de laboratorio.
    */
   const execute = useCallback(async () => {
-    const admin = state.admin ?? {};
     const inputs = buildInputs();
-    if ((admin['reference'] ?? '').trim() !== '') {
-      // Identificación del instrumento y del servicio: viaja con su etiqueta
-      // al certificado (Marca, Serie, Rango de medida…), jamás se inventa.
-      const details: Record<string, string> = {};
-      for (const [key, value] of Object.entries(admin)) {
-        if (!SESSION_FIELD_KEYS.has(key) && value.trim() !== '') details[key] = value.trim();
-      }
-      const session = await apiRequest<{ id: string }>('/v1/sessions', {
-        method: 'POST',
-        body: {
-          version_id: versionId,
-          reference: admin['reference'] ?? '',
-          instrument_code: admin['instrument_code'] ?? '',
-          technician: admin['technician'] ?? '',
-          client_name: admin['client_name'] ?? '',
-          client_address: admin['client_address'] ?? '',
-          certificate_number: admin['certificate_number'] ?? '',
-          details,
-          inputs: {},
-        },
-      });
-      setSessionId(session.id);
-      setReviewedSession(null);
-      await apiRequest(`/v1/sessions/${session.id}/inputs`, {
+    const sessionId = await ensureSession();
+    setReviewedSession(null);
+    if (sessionId) {
+      await apiRequest(`/v1/sessions/${sessionId}/inputs`, {
         method: 'PUT',
         body: { inputs },
       });
-      execution.mutate({ version_id: versionId, inputs, session_id: session.id });
+      execution.mutate({ version_id: versionId, inputs, session_id: sessionId });
       return;
     }
-    setSessionId('');
-    setReviewedSession(null);
     execution.mutate({ version_id: versionId, inputs });
-  }, [execution, versionId, buildInputs, state.admin]);
+  }, [execution, versionId, buildInputs, ensureSession]);
 
   const clearDraft = useCallback(() => {
     setState(EMPTY_STATE);
@@ -209,19 +291,21 @@ export function useDefinitionCapture(versionId: string) {
 
   /** Revisión del metrólogo: sella la sesión y asigna número de la serie. */
   const review = useCallback(async () => {
-    if (!sessionId) return;
-    const reviewed = await apiRequest<Session>(`/v1/sessions/${sessionId}/review`, {
+    if (!state.sessionId) return;
+    const reviewed = await apiRequest<Session>(`/v1/sessions/${state.sessionId}/review`, {
       method: 'POST',
       body: {},
     });
     setReviewedSession(reviewed);
-  }, [sessionId]);
+  }, [state.sessionId]);
 
   return {
     definition,
-    sessionId,
+    sessionId: state.sessionId ?? '',
     reviewedSession,
     review,
+    syncStage,
+    loadFromSession,
     scalarInputs,
     blocks,
     state,

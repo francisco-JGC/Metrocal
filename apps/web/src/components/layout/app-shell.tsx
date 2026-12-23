@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { startOutboxSync } from '@/offline/sync';
 import { Link } from '@tanstack/react-router';
 import { ClipboardList, FileBadge, Gauge, ScrollText, Settings } from 'lucide-react';
 import { ConnectivityBanner } from '@/features/offline/components/connectivity-banner';
@@ -20,6 +21,9 @@ const navigation = [
  * pantallas pequenas y una barra superior a partir de `sm`.
  */
 export function AppShell({ children }: { children: ReactNode }) {
+  // La cola de sincronización corre siempre: lo capturado sin conexión
+  // llega al servidor en cuanto la hay (el banner muestra lo pendiente).
+  useEffect(() => startOutboxSync(), []);
   return (
     <div className="bg-background flex min-h-dvh flex-col">
       <a
