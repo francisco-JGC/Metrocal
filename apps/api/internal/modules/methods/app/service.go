@@ -778,6 +778,11 @@ func (s *Service) ReviewSession(ctx context.Context, sessionID string) (domain.S
 	return reviewed, nil
 }
 
+// ListSessionRuns devuelve las ejecuciones de una sesión de calibración.
+func (s *Service) ListSessionRuns(ctx context.Context, sessionID string) ([]domain.Run, error) {
+	return s.sessions.ListRunsBySession(ctx, sessionID)
+}
+
 // ExecuteOptions configura una ejecución.
 type ExecuteOptions struct {
 	// SessionID vacío indica una prueba de laboratorio.

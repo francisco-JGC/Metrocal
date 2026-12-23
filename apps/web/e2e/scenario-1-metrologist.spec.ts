@@ -12,7 +12,9 @@ test('el metrólogo configura el método sin tocar código', async ({ page }) =>
   await page.goto('/');
 
   // Abrir el método piloto.
-  await page.getByRole('link', { name: 'Métodos' }).first().click();
+  // Lo técnico vive en Configuración → Métodos de cálculo.
+  await page.getByRole('link', { name: 'Configuración' }).first().click();
+  await page.getByText('Métodos de cálculo').first().click();
   await page.getByText('NI-MCIT-B-01').first().click();
   await expect(page.getByText('fase2c-v1')).toBeVisible();
 
@@ -21,10 +23,14 @@ test('el metrólogo configura el método sin tocar código', async ({ page }) =>
   await page.goto(`/versions/${versionId}`);
   const label = `e2e-${Date.now()}`;
   page.once('dialog', (dialog) => void dialog.accept(label));
+  await page.locator('details', { hasText: 'Configuración avanzada' })
+    .evaluate((el) => { (el as HTMLDetailsElement).open = true; });
   await page.getByRole('button', { name: 'Clonar versión' }).click();
   await expect(page.getByText(label)).toBeVisible({ timeout: 30_000 });
 
-  // Grafo de dependencias reales.
+  // Grafo de dependencias reales (el clon abre con el avanzado plegado).
+  await page.locator('details', { hasText: 'Configuración avanzada' })
+    .evaluate((el) => { (el as HTMLDetailsElement).open = true; });
   await page.getByRole('link', { name: 'Diseñador visual' }).click();
   await expect(page.getByText('Diseñador de procesamiento')).toBeVisible();
   await expect(page.locator('.react-flow__node').first()).toBeVisible({ timeout: 20_000 });
@@ -42,6 +48,8 @@ test('el metrólogo configura el método sin tocar código', async ({ page }) =>
 
   // Editar la fórmula desde el panel y probarla con datos de ejemplo.
   await page.goBack();
+  await page.locator('details', { hasText: 'Configuración avanzada' })
+    .evaluate((el) => { (el as HTMLDetailsElement).open = true; });
   await page.getByText('doble_resolucion_e2e').first().click();
   const editor = page.locator('.monaco-editor').first();
   await expect(editor).toBeVisible({ timeout: 20_000 });

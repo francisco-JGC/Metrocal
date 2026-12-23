@@ -65,6 +65,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Post("/", h.createSession)
 		r.Get("/{id}", h.getSession)
 		r.Put("/{id}/inputs", h.saveInputs)
+		r.Get("/{id}/runs", h.listSessionRuns)
 		r.Post("/{id}/review", h.reviewSession)
 		r.Post("/{id}/execute", h.executeSession)
 	})
@@ -80,6 +81,16 @@ func (h *Handler) Routes(r chi.Router) {
 	})
 	h.templateRoutes(r)
 	r.Get("/v1/catalog/functions", h.functionCatalog)
+}
+
+// listSessionRuns devuelve las ejecuciones de una sesión (sin traza).
+func (h *Handler) listSessionRuns(w http.ResponseWriter, r *http.Request) {
+	runs, err := h.service.ListSessionRuns(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, map[string]any{"items": runs})
 }
 
 // reviewSession marca la sesión revisada (solo metrólogo o administrador).

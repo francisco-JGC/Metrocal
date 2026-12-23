@@ -12,6 +12,7 @@ import type {
   Method,
   ReferenceTable,
   Run,
+  Session,
   SubprocessTemplate,
   ValidationReport,
   Variable,
@@ -115,6 +116,35 @@ export function useDeleteBlock(versionId: string) {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['versions', versionId] });
+    },
+  });
+}
+
+/** Sesiones de calibración (las capturas reales, con su estado). */
+export const sessionsQuery = queryOptions({
+  queryKey: ['sessions'] as const,
+  queryFn: ({ signal }) => apiRequest<Collection<Session>>('/v1/sessions', { signal }),
+  refetchInterval: 15_000,
+});
+
+/** Ejecuciones de una sesión de calibración. */
+export function sessionRunsQuery(sessionId: string) {
+  return queryOptions({
+    queryKey: ['sessions', sessionId, 'runs'] as const,
+    queryFn: ({ signal }) =>
+      apiRequest<Collection<Run>>(`/v1/sessions/${sessionId}/runs`, { signal }),
+    enabled: sessionId.length > 0,
+  });
+}
+
+/** Revisión del metrólogo: sella la sesión y asigna número de serie. */
+export function useReviewSession() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (sessionId: string) =>
+      apiRequest<Session>(`/v1/sessions/${sessionId}/review`, { method: 'POST', body: {} }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['sessions'] });
     },
   });
 }

@@ -487,6 +487,33 @@ Completado (B14–B25 del análisis de brechas):
 Pendiente de la fase: B13 (envío por correo al cliente — requiere
 autorización expresa) y B26 (QR de verificación).
 
+## Reorganización por proceso de negocio · **COMPLETADA**
+
+Ejecutada el 23 de diciembre de 2026 tras analizar el frontend y la app móvil
+reales de Metrocal (confidenciales, `references/`; análisis en
+`references/analisis/FRONTEND-ADMIN.md` y `APP-MOVIL.md`). Crítica aceptada:
+la web estaba organizada alrededor del motor genérico; nadie que no lo
+construyera podía entenderla. El motor pasa a ser infraestructura invisible —
+como el Excel del sistema real, pero auditable.
+
+- **Navegación nueva**: Inicio · **Calibraciones** · **Certificados** ·
+  Auditoría · **Configuración**. «Métodos», plantillas y estado del sistema
+  desaparecen del menú y viven en Configuración (el equivalente de su
+  «Motores de excel»).
+- **Calibraciones** (`/calibrations`): empezar una calibración por método
+  (asistente + hoja de campo) y la lista de sesiones reales con su estado en
+  español (borrador → capturada → calculada → revisada).
+- **Certificados** (`/certificates`): las calibraciones procesadas con
+  previsualización HTML, PDF por formato y **aprobación de revisión** del
+  metrólogo (número de serie incluido). `GET /v1/sessions/{id}/runs` nuevo.
+- **Asistente**: lecturas ambientales FINALES bloqueadas hasta terminar las
+  mediciones (la regla de la app de campo real: el orden de la norma impuesto
+  con readOnly, sin mensajes).
+- Portada reescrita a las cuatro entradas del proceso.
+- Verificación: 21/21 Playwright en 3 navegadores (la suite completa pasó de
+  ~12 min a ~1 min tras corregir el límite de tasa del gateway, que
+  estrangulaba la verificación de sesión), `make lint` 0, motor intacto.
+
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 
 Pendiente: pantallas de los módulos empresariales, formularios dinámicos,

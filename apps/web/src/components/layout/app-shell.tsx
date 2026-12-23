@@ -1,16 +1,18 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Activity, FlaskConical, Gauge, Package, ScrollText } from 'lucide-react';
+import { ClipboardList, FileBadge, Gauge, ScrollText, Settings } from 'lucide-react';
 import { ConnectivityBanner } from '@/features/offline/components/connectivity-banner';
 import { SessionBadge } from '@/features/auth/components/session-badge';
 import { t } from '@/i18n/es';
 
+// Navegación por proceso de negocio: el trabajo diario primero; lo técnico
+// (métodos, plantillas, estado) vive dentro de Configuración.
 const navigation = [
   { to: '/', label: t.nav.home, icon: Gauge },
-  { to: '/methods', label: t.nav.methods, icon: FlaskConical },
-  { to: '/templates', label: 'Plantillas', icon: Package },
+  { to: '/calibrations', label: 'Calibraciones', icon: ClipboardList },
+  { to: '/certificates', label: 'Certificados', icon: FileBadge },
   { to: '/audit', label: 'Auditoría', icon: ScrollText },
-  { to: '/system', label: t.nav.system, icon: Activity },
+  { to: '/settings', label: 'Configuración', icon: Settings },
 ] as const;
 
 /**

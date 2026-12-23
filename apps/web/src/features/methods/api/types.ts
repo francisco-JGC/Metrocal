@@ -161,6 +161,7 @@ export interface Definition {
   blocks: Block[];
   reference_tables: ReferenceTable[];
   sections: FormSection[];
+  certificate_profiles: CertificateProfile[];
 }
 
 /** Campo de un bloque de certificado: vínculo con una variable del motor. */

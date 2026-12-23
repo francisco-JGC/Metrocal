@@ -81,91 +81,127 @@ function VersionEditorPage() {
         </p>
       </header>
 
-      <div className="flex flex-wrap gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => editor.validate.mutate()}
-          disabled={editor.validate.isPending}
-        >
-          <Workflow aria-hidden />
-          {editor.validate.isPending ? 'Validando…' : 'Validar en el motor'}
-        </Button>
-        <Button size="sm" variant="outline" asChild>
-          <Link to="/subprocess/$versionId" params={{ versionId: id }}>
-            Subprocesos
-          </Link>
-        </Button>
-        <Button size="sm" variant="outline" asChild>
-          <Link to="/designer/$versionId" params={{ versionId: id }}>
-            <Workflow aria-hidden />
-            Diseñador visual
-          </Link>
-        </Button>
-        <Button size="sm" variant="outline" asChild>
-          <Link to="/laboratory/$id" params={{ id }}>
-            <FlaskConical aria-hidden />
-            Laboratorio de pruebas
-          </Link>
-        </Button>
-        <Button size="sm" asChild>
-          <Link to="/calibrate/$versionId" params={{ versionId: id }}>
-            <ClipboardList aria-hidden />
-            Capturar calibración
-          </Link>
-        </Button>
-        <Button size="sm" variant="outline" asChild>
-          <Link to="/forms/$versionId" params={{ versionId: id }}>
-            Formularios
-          </Link>
-        </Button>
-        <Button size="sm" variant="outline" asChild>
-          <Link to="/tables/$versionId" params={{ versionId: id }}>
-            Datos del método
-          </Link>
-        </Button>
-        <Button size="sm" variant="outline" asChild>
-          <Link to="/annotation/$versionId" params={{ versionId: id }}>
-            Hoja de anotación
-          </Link>
-        </Button>
-        <Button size="sm" variant="outline" asChild>
-          <Link to="/parameters/$versionId" params={{ versionId: id }}>
-            Parámetros
-          </Link>
-        </Button>
-        <Button size="sm" variant="outline" asChild>
-          <Link to="/certificates/$versionId" params={{ versionId: id }}>
-            Certificados
-          </Link>
-        </Button>
-        {session.canConfigure ? (
-          <Button size="sm" variant="outline" onClick={cloneVersion} disabled={clone.isPending}>
-            <Copy aria-hidden />
-            {clone.isPending ? 'Clonando…' : 'Clonar versión'}
-          </Button>
-        ) : null}
-      </div>
-
-      {editor.validate.data ? <ValidationReport report={editor.validate.data} /> : null}
-
-      {session.canConfigure && editor.editable ? <ApplyTemplateControl versionId={id} /> : null}
-
+      {/* Trabajo diario: una sola acción principal. */}
       <Card>
         <CardHeader>
-          <CardTitle>Variables</CardTitle>
+          <CardTitle>Calibrar con este método</CardTitle>
           <CardDescription>
-            Seleccione una variable derivada para editar su fórmula.
+            Tome los datos paso a paso, procese con el motor y genere el certificado
+            (borrador) al final del recorrido. La hoja de anotación es el formulario de
+            papel para el trabajo en campo.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <VariableTable
-            variables={editor.variables}
-            selectedKey={editor.selectedQualifiedKey}
-            onSelect={editor.select}
-          />
+        <CardContent className="flex flex-wrap gap-2">
+          <Button asChild>
+            <Link to="/calibrate/$versionId" params={{ versionId: id }}>
+              <ClipboardList aria-hidden />
+              Capturar calibración
+            </Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link to="/annotation/$versionId" params={{ versionId: id }}>
+              Hoja de anotación (papel)
+            </Link>
+          </Button>
         </CardContent>
       </Card>
+
+      {session.canConfigure ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Mantenimiento del método</CardTitle>
+            <CardDescription>
+              Para el metrólogo: comprender el método y editar sus datos y parámetros,
+              sin tocar ninguna fórmula.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" asChild>
+              <Link to="/subprocess/$versionId" params={{ versionId: id }}>
+                El método por subprocesos
+              </Link>
+            </Button>
+            <Button size="sm" variant="outline" asChild>
+              <Link to="/tables/$versionId" params={{ versionId: id }}>
+                Datos del método (catálogos)
+              </Link>
+            </Button>
+            <Button size="sm" variant="outline" asChild>
+              <Link to="/parameters/$versionId" params={{ versionId: id }}>
+                Parámetros (constantes)
+              </Link>
+            </Button>
+            <Button size="sm" variant="outline" asChild>
+              <Link to="/laboratory/$id" params={{ id }}>
+                <FlaskConical aria-hidden />
+                Laboratorio de pruebas
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {session.canConfigure ? (
+        <details className="border-border rounded-lg border">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">
+            Configuración avanzada (construcción del método)
+            <span className="text-muted-foreground ml-2 text-xs font-normal">
+              diseñador, formularios, certificados, fórmulas, plantillas — se usa al montar
+              el método, no en el día a día
+            </span>
+          </summary>
+          <div className="space-y-5 border-t p-4">
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => editor.validate.mutate()}
+                disabled={editor.validate.isPending}
+              >
+                <Workflow aria-hidden />
+                {editor.validate.isPending ? 'Validando…' : 'Validar en el motor'}
+              </Button>
+              <Button size="sm" variant="outline" asChild>
+                <Link to="/designer/$versionId" params={{ versionId: id }}>
+                  <Workflow aria-hidden />
+                  Diseñador visual
+                </Link>
+              </Button>
+              <Button size="sm" variant="outline" asChild>
+                <Link to="/forms/$versionId" params={{ versionId: id }}>
+                  Formularios de captura
+                </Link>
+              </Button>
+              <Button size="sm" variant="outline" asChild>
+                <Link to="/certificates/$versionId" params={{ versionId: id }}>
+                  Diseño de certificados
+                </Link>
+              </Button>
+              <Button size="sm" variant="outline" onClick={cloneVersion} disabled={clone.isPending}>
+                <Copy aria-hidden />
+                {clone.isPending ? 'Clonando…' : 'Clonar versión'}
+              </Button>
+            </div>
+
+            {editor.validate.data ? <ValidationReport report={editor.validate.data} /> : null}
+
+            {editor.editable ? <ApplyTemplateControl versionId={id} /> : null}
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Variables</CardTitle>
+                <CardDescription>
+                  Seleccione una variable derivada para editar su fórmula.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <VariableTable
+                  variables={editor.variables}
+                  selectedKey={editor.selectedQualifiedKey}
+                  onSelect={editor.select}
+                />
+              </CardContent>
+            </Card>
 
       {selected ? (
         <Card>
@@ -220,6 +256,9 @@ function VersionEditorPage() {
             ) : null}
           </CardContent>
         </Card>
+      ) : null}
+          </div>
+        </details>
       ) : null}
     </div>
   );

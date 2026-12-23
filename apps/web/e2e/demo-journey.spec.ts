@@ -10,7 +10,9 @@ test.use({ storageState: storageStateFor('metrologo') });
 test('recorrido completo de demostración', async ({ page }) => {
   // 1-2. Sesión de metrólogo y método piloto.
   await page.goto('/');
-  await page.getByRole('link', { name: 'Métodos' }).first().click();
+  // Lo técnico vive en Configuración → Métodos de cálculo.
+  await page.getByRole('link', { name: 'Configuración' }).first().click();
+  await page.getByText('Métodos de cálculo').first().click();
   await page.getByText('NI-MCIT-B-01').first().click();
   const versionId = await pilotVersionId(page);
 
@@ -35,10 +37,7 @@ test('recorrido completo de demostración', async ({ page }) => {
   await page.locator('#adm-certificate_number').fill('DEMO-J-001');
   await fill({ UnidadEscala: 'g', UnidadPatron: 'g', c_calibracion_c16: '0.01', c_ku_e_e6: '0' });
   await stage('2. Condiciones ambientales').click();
-  await fill({
-    c_general_i6: '20.1', c_general_i7: '20.3', c_general_i11: '45',
-    c_general_i12: '46', c_general_i16: '1013', c_general_i17: '1012',
-  });
+  await fill({ c_general_i6: '20.1', c_general_i11: '45', c_general_i16: '1013' });
   // Orden físico del laboratorio: excentricidad → repetibilidad → puntos.
   await stage('3. Excentricidad').click();
   await fill({ PuntoEcc: '1' });
@@ -64,6 +63,10 @@ test('recorrido completo de demostración', async ({ page }) => {
   await page.getByRole('button', { name: 'Añadir fila' }).last().click();
   await page.getByLabel('empuje fila 1 codigo').fill('NI-MCPM-JM-02 (200g)');
 
+  // Lecturas finales de ambiente: se desbloquean al terminar las mediciones.
+  await stage('2. Condiciones ambientales').click();
+  await fill({ c_general_i7: '20.3', c_general_i12: '46', c_general_i17: '1012' });
+
   // 7-8. Procesar y consultar resultados por punto.
   await stage('6. Resultados').click();
   await page.getByRole('button', { name: 'Procesar calibración' }).click();
@@ -85,6 +88,8 @@ test('recorrido completo de demostración', async ({ page }) => {
   await page.goto(`/versions/${versionId}`);
   const label = `demo-j-${Date.now()}`;
   page.once('dialog', (dialog) => void dialog.accept(label));
+  await page.locator('details', { hasText: 'Configuración avanzada' })
+    .evaluate((el) => { (el as HTMLDetailsElement).open = true; });
   await page.getByRole('button', { name: 'Clonar versión' }).click();
   await expect(page.getByText(label)).toBeVisible({ timeout: 30_000 });
   const cloneUrl = page.url();

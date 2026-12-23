@@ -88,6 +88,8 @@ test('parámetros, datos y plantillas: autoría sin fórmulas', async ({ page })
   })).json() as { id: string };
 
   await page.goto(`/versions/${targetVersion.id}`);
+  await page.locator('details', { hasText: 'Configuración avanzada' })
+    .evaluate((el) => { (el as HTMLDetailsElement).open = true; });
   await page.getByLabel('Añadir desde plantilla').selectOption({
     label: `Presupuesto de incertidumbre por punto (DEMO-E2E-${suffix} · e2e-v1)`,
   });

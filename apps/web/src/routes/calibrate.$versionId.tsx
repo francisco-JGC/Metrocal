@@ -6,7 +6,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { definitionQuery } from '@/features/methods/api/methods.queries';
+import {
+  definitionQuery,
+  useGenerateCertificatePDF,
+} from '@/features/methods/api/methods.queries';
 import { semanticName, subprocessOf } from '@/features/methods/semantics.gen';
 import { BlockCaptureTable } from '@/features/calibration/components/block-capture-table';
 import { PointResults } from '@/features/calibration/components/point-results';
@@ -111,6 +114,8 @@ function CalibratePage() {
   const session = useSession();
   const definition = capture.definition.data;
   const [stage, setStage] = useState<StageKey>('identificacion');
+  const [profile, setProfile] = useState('');
+  const generatePDF = useGenerateCertificatePDF(capture.run?.id ?? '');
 
   const scalarsByStage = useMemo(() => {
     const groups = new Map<StageKey, Variable[]>();
@@ -157,6 +162,27 @@ function CalibratePage() {
       .map((row) => (typeof row[0] === 'string' ? row[0] : ''))
       .filter((code) => code !== '');
   }, [definition.reference_tables]);
+
+  // Formato de certificado por omisión según la unidad de la escala
+  // (el mismo mapa del sistema en producción: g→+ONA_kg, kg→+ONA_lb&kg…).
+  const defaultProfile = useMemo(() => {
+    const names = definition.certificate_profiles.map((candidate) => candidate.name);
+    const unit = (capture.state.scalars['UnidadEscala'] ?? '').trim().toLowerCase();
+    const preferred =
+      unit === 'kg' ? '+ONA_lb_kg' : unit === 'lb' ? '+ONA_kg_lb' : '+ONA_kg';
+    return names.includes(preferred) ? preferred : (names[0] ?? '');
+  }, [definition.certificate_profiles, capture.state.scalars]);
+
+  // Como en el cuaderno de campo real: las lecturas ambientales FINALES se
+  // capturan al terminar las mediciones; hasta entonces van bloqueadas.
+  const FINAL_ENVIRONMENT_KEYS = ['c_general_i7', 'c_general_i12', 'c_general_i17'];
+  const measurementsDone = useMemo(() => {
+    const hasData = (name: string) =>
+      (capture.state.rows[name] ?? []).some((row) =>
+        Object.values(row).some((value) => value.trim() !== ''),
+      );
+    return hasData('linealidad') && hasData('repetibilidad') && hasData('excentricidad');
+  }, [capture.state.rows]);
 
   // Validaciones de identificación: avisan, no bloquean.
   const adminWarnings = useMemo(() => {
@@ -292,8 +318,17 @@ function CalibratePage() {
                     value={capture.state.scalars[variable.key] ?? ''}
                     list={variable.key === 'c_general_i4' ? 'codes-ambiente' : undefined}
                     onChange={(event) => capture.setScalar(variable.key, event.target.value)}
-                    disabled={!session.canOperate}
+                    disabled={
+                      !session.canOperate ||
+                      (FINAL_ENVIRONMENT_KEYS.includes(variable.key) && !measurementsDone)
+                    }
                   />
+                  {FINAL_ENVIRONMENT_KEYS.includes(variable.key) && !measurementsDone ? (
+                    <p className="text-muted-foreground text-xs">
+                      Se captura al terminar las mediciones (excentricidad, repetibilidad y
+                      puntos).
+                    </p>
+                  ) : null}
                   {variable.key === 'c_general_i4' ? (
                     <datalist id="codes-ambiente" aria-label="códigos del catálogo ambiental">
                       {ambientCodes.map((code) => (
@@ -399,12 +434,59 @@ function CalibratePage() {
                     </span>
                   </p>
                   {capture.run.status === 'ok' ? <PointResults run={capture.run} /> : null}
-                  <Button size="sm" variant="outline" asChild>
-                    <Link to="/certificates/$versionId" params={{ versionId }}>
-                      <FileText aria-hidden />
-                      Generar el certificado
-                    </Link>
-                  </Button>
+                  {definition.certificate_profiles.length > 0 ? (
+                    <div className="border-border space-y-2 rounded-md border p-3">
+                      <p className="text-sm font-medium">Certificado (borrador)</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="text-sm" htmlFor="cert-profile">
+                          <span className="text-muted-foreground mr-2 text-xs">Formato</span>
+                          <select
+                            id="cert-profile"
+                            className="border-input bg-background rounded-md border px-3 py-2 text-sm"
+                            value={profile || defaultProfile}
+                            onChange={(event) => setProfile(event.target.value)}
+                          >
+                            {definition.certificate_profiles.map((candidate) => (
+                              <option key={candidate.name} value={candidate.name}>
+                                {candidate.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <Button
+                          size="sm"
+                          onClick={() => generatePDF.mutate(profile || defaultProfile)}
+                          disabled={generatePDF.isPending}
+                        >
+                          <FileText aria-hidden />
+                          {generatePDF.isPending ? 'Generando…' : 'Generar certificado (PDF)'}
+                        </Button>
+                      </div>
+                      {generatePDF.isError ? (
+                        <p className="text-destructive text-xs">{String(generatePDF.error)}</p>
+                      ) : null}
+                      {generatePDF.data ? (
+                        <p className="text-sm">
+                          <a
+                            className="text-primary underline"
+                            href={`/api/v1/certificate-drafts/${generatePDF.data.id}/pdf`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Descargar el PDF
+                          </a>{' '}
+                          <span className="text-muted-foreground text-xs">
+                            sha256 {generatePDF.data.pdf_sha256.slice(0, 16)}… · BORRADOR sin
+                            validez oficial
+                          </span>
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <p className="text-muted-foreground text-xs">
+                      Esta versión no tiene formatos de certificado configurados.
+                    </p>
+                  )}
                   {capture.sessionId && capture.run.status === 'ok' ? (
                     <div className="border-border rounded-md border border-dashed p-3 text-sm">
                       {capture.reviewedSession ? (

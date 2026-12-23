@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ClipboardList, FlaskConical, ScrollText, Workflow } from 'lucide-react';
+import { ClipboardList, FileBadge, ScrollText, Settings } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SystemStatus } from '@/features/health/components/system-status';
@@ -19,25 +19,18 @@ function HomePage() {
 
   const actions = [
     {
-      to: '/methods',
-      icon: FlaskConical,
-      title: 'Métodos de calibración',
-      description: 'Versiones, variables, bloques y fórmulas.',
-      show: true,
-    },
-    {
-      to: '/methods',
-      icon: Workflow,
-      title: 'Configurar un método',
-      description: 'Diseñador visual, formularios y certificados.',
-      show: session.canConfigure,
-    },
-    {
-      to: '/methods',
+      to: '/calibrations',
       icon: ClipboardList,
-      title: 'Capturar una calibración',
-      description: 'Abra el método y use «Capturar calibración».',
+      title: 'Calibraciones',
+      description: 'Empezar una calibración y seguir las que están en curso.',
       show: session.canOperate,
+    },
+    {
+      to: '/certificates',
+      icon: FileBadge,
+      title: 'Certificados',
+      description: 'Previsualizar, revisar y descargar los certificados (borrador).',
+      show: true,
     },
     {
       to: '/audit',
@@ -45,6 +38,13 @@ function HomePage() {
       title: 'Auditoría',
       description: 'Cada acción con su usuario, antes y después.',
       show: true,
+    },
+    {
+      to: '/settings',
+      icon: Settings,
+      title: 'Configuración',
+      description: 'Métodos de cálculo, plantillas y estado del sistema.',
+      show: session.canConfigure,
     },
   ] as const;
 
@@ -79,7 +79,7 @@ function HomePage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Métodos disponibles</CardTitle>
+            <CardTitle>Métodos de cálculo configurados</CardTitle>
             <CardDescription>
               {methods.isPending ? 'Cargando…' : `${items.length} métodos configurados.`}
             </CardDescription>

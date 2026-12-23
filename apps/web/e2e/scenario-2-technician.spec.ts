@@ -23,18 +23,23 @@ test('el técnico captura, recupera el borrador y procesa', async ({ page }) => 
     PuntoRep: '1',
     PuntoEcc: '1',
     c_general_i6: '20.1',
-    c_general_i7: '20.3',
     c_general_i11: '45',
-    c_general_i12: '46',
     c_general_i16: '1013',
+  };
+  // Las lecturas FINALES de ambiente se capturan al terminar las mediciones
+  // (hasta entonces el asistente las bloquea, como el cuaderno de campo real).
+  const finalValues: Record<string, string> = {
+    c_general_i7: '20.3',
+    c_general_i12: '46',
     c_general_i17: '1012',
   };
-  const fillVisible = async () => {
-    for (const [key, value] of Object.entries(values)) {
+  const fill = async (entries: Record<string, string>) => {
+    for (const [key, value] of Object.entries(entries)) {
       const field = page.locator(`#in-${key}`);
       if (await field.count()) await field.fill(value);
     }
   };
+  const fillVisible = async () => fill(values);
   await fillVisible();
   await stage('2. Condiciones ambientales').click();
   await fillVisible();
@@ -69,6 +74,10 @@ test('el técnico captura, recupera el borrador y procesa', async ({ page }) => 
   await page.getByText('Patrones en uso (para el empuje del aire)').click();
   await page.getByRole('button', { name: 'Añadir fila' }).last().click();
   await page.getByLabel('empuje fila 1 codigo').fill('NI-MCPM-JM-02 (200g)');
+
+  // Con las mediciones completas se capturan las finales de ambiente.
+  await stage('2. Condiciones ambientales').click();
+  await fill(finalValues);
 
   // El borrador se autoguarda: recargar y comprobar que sobrevive.
   await page.reload();
