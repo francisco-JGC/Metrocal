@@ -20,6 +20,7 @@ import { Route as FormsVersionIdRouteImport } from './routes/forms.$versionId'
 import { Route as LaboratoryIdRouteImport } from './routes/laboratory.$id'
 import { Route as MethodsIndexRouteImport } from './routes/methods.index'
 import { Route as MethodsCodeRouteImport } from './routes/methods.$code'
+import { Route as SubprocessVersionIdRouteImport } from './routes/subprocess.$versionId'
 import { Route as VersionsIdRouteImport } from './routes/versions.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -77,6 +78,11 @@ const MethodsCodeRoute = MethodsCodeRouteImport.update({
   path: '/methods/$code',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SubprocessVersionIdRoute = SubprocessVersionIdRouteImport.update({
+  id: '/subprocess/$versionId',
+  path: '/subprocess/$versionId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const VersionsIdRoute = VersionsIdRouteImport.update({
   id: '/versions/$id',
   path: '/versions/$id',
@@ -94,6 +100,7 @@ export interface FileRoutesByFullPath {
   '/forms/$versionId': typeof FormsVersionIdRoute
   '/laboratory/$id': typeof LaboratoryIdRoute
   '/methods/$code': typeof MethodsCodeRoute
+  '/subprocess/$versionId': typeof SubprocessVersionIdRoute
   '/versions/$id': typeof VersionsIdRoute
   '/methods/': typeof MethodsIndexRoute
 }
@@ -108,6 +115,7 @@ export interface FileRoutesByTo {
   '/forms/$versionId': typeof FormsVersionIdRoute
   '/laboratory/$id': typeof LaboratoryIdRoute
   '/methods/$code': typeof MethodsCodeRoute
+  '/subprocess/$versionId': typeof SubprocessVersionIdRoute
   '/versions/$id': typeof VersionsIdRoute
   '/methods': typeof MethodsIndexRoute
 }
@@ -123,6 +131,7 @@ export interface FileRoutesById {
   '/forms/$versionId': typeof FormsVersionIdRoute
   '/laboratory/$id': typeof LaboratoryIdRoute
   '/methods/$code': typeof MethodsCodeRoute
+  '/subprocess/$versionId': typeof SubprocessVersionIdRoute
   '/versions/$id': typeof VersionsIdRoute
   '/methods/': typeof MethodsIndexRoute
 }
@@ -139,6 +148,7 @@ export interface FileRouteTypes {
     | '/forms/$versionId'
     | '/laboratory/$id'
     | '/methods/$code'
+    | '/subprocess/$versionId'
     | '/versions/$id'
     | '/methods/'
   fileRoutesByTo: FileRoutesByTo
@@ -153,6 +163,7 @@ export interface FileRouteTypes {
     | '/forms/$versionId'
     | '/laboratory/$id'
     | '/methods/$code'
+    | '/subprocess/$versionId'
     | '/versions/$id'
     | '/methods'
   id:
@@ -167,6 +178,7 @@ export interface FileRouteTypes {
     | '/forms/$versionId'
     | '/laboratory/$id'
     | '/methods/$code'
+    | '/subprocess/$versionId'
     | '/versions/$id'
     | '/methods/'
   fileRoutesById: FileRoutesById
@@ -182,6 +194,7 @@ export interface RootRouteChildren {
   FormsVersionIdRoute: typeof FormsVersionIdRoute
   LaboratoryIdRoute: typeof LaboratoryIdRoute
   MethodsCodeRoute: typeof MethodsCodeRoute
+  SubprocessVersionIdRoute: typeof SubprocessVersionIdRoute
   VersionsIdRoute: typeof VersionsIdRoute
   MethodsIndexRoute: typeof MethodsIndexRoute
 }
@@ -265,6 +278,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MethodsCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/subprocess/$versionId': {
+      id: '/subprocess/$versionId'
+      path: '/subprocess/$versionId'
+      fullPath: '/subprocess/$versionId'
+      preLoaderRoute: typeof SubprocessVersionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/versions/$id': {
       id: '/versions/$id'
       path: '/versions/$id'
@@ -286,6 +306,7 @@ const rootRouteChildren: RootRouteChildren = {
   FormsVersionIdRoute: FormsVersionIdRoute,
   LaboratoryIdRoute: LaboratoryIdRoute,
   MethodsCodeRoute: MethodsCodeRoute,
+  SubprocessVersionIdRoute: SubprocessVersionIdRoute,
   VersionsIdRoute: VersionsIdRoute,
   MethodsIndexRoute: MethodsIndexRoute,
 }

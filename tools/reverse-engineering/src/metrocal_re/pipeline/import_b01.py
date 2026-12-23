@@ -31,6 +31,7 @@ from metrocal_re.pipeline.materialize import (
     discover_named_ranges,
     discover_static_ranges,
 )
+from metrocal_re.pipeline.semantics import describe
 from metrocal_re.pipeline.translate_dsl import (
     RowContext,
     TableSchema,
@@ -852,5 +853,19 @@ def build(sources: Path) -> ImportResult:
         if unit is not None:
             variable["unit"] = unit
         result.variables.append(variable)
+
+    # --- semantica comprensible -------------------------------------------------
+    # Cada variable recibe su nombre y descripcion metrologica del catalogo
+    # semantico; lo que no tiene evidencia queda marcado para Metrocal.
+    for variable in result.variables:
+        meaning = describe(variable["key"], variable.get("block_name", ""))
+        original = variable.get("description", "")
+        variable["description"] = meaning["nombre"] + ". " + meaning["descripcion"]
+        if meaning["pendiente_confirmar"]:
+            variable["description"] += " [SIGNIFICADO PENDIENTE DE CONFIRMAR]"
+        provenance = variable.setdefault("provenance", {})
+        note = provenance.get("note", "")
+        if original and original not in variable["description"] and not note:
+            provenance["note"] = original
 
     return result

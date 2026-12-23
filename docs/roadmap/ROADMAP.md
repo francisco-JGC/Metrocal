@@ -358,6 +358,38 @@ casos de uso, autorización y contrato OpenAPI.
 
 ---
 
+## Revisión del dominio y simplificación funcional · **COMPLETADA**
+
+Ejecutada el 23 de diciembre de 2026, a petición expresa: parar funcionalidades
+y hacer comprensible el flujo metrológico completo. Entregables en
+`docs/domain/` y confidenciales en `docs/metrology/NI-MCIT-B-01/` y
+`outputs/NI-MCIT-B-01/`.
+
+- **Mapa funcional** (`FUNCTIONAL_MAP.md`): el flujo de la toma de datos al
+  certificado desde la perspectiva del usuario, con quién aporta cada dato.
+- **Catálogo semántico** (`semantics.py`, fuente única): las 495 variables con
+  nombre en español, descripción metrológica, unidad, subproceso, fórmula,
+  dependencias y referencia de Excel. **0 significados inventados; 13
+  marcados «pendiente de confirmar»** (familia del divisor √48 y 2
+  intermedias del empuje). Alimenta la configuración (API), el módulo TS de
+  la web y los documentos.
+- **Ejemplo completo explicado** (`WORKED_EXAMPLE.md`, confidencial): el caso
+  1 del golden master paso a paso con fórmulas semánticas, valores reales,
+  sustituciones y unidades.
+- **Matriz de trazabilidad** (`TRACEABILITY_MATRIX.md`): del campo del
+  formulario al campo del certificado, por cada dato publicado.
+- **Técnico**: calibración **paso a paso** (7 etapas con ayuda contextual,
+  nombres metrológicos, sin identificadores internos ni DSL; traza plegada
+  como «avanzado»).
+- **Metrólogo**: vista **Subprocesos** (12 grupos comprensibles; por variable:
+  ecuación KaTeX, dependencias con nombre, ejemplo de la última ejecución,
+  evidencia de procedencia; el editor del DSL queda como herramienta
+  avanzada).
+- **Complejidad innecesaria** identificada y en parte eliminada
+  (`UX_SIMPLIFICATION.md`).
+- **Motor intacto**: ni una fórmula tocada; regresión del golden master tras
+  la revisión: **392 coincidencias, 0 diferencias reales**.
+
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 
 Pendiente: pantallas de los módulos empresariales, formularios dinámicos,

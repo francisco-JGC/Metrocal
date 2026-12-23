@@ -7,6 +7,8 @@ import type { BlockRow } from '../hooks/use-definition-capture';
 export interface BlockCaptureTableProps {
   block: Block;
   columns: Variable[];
+  /** Etiqueta visible por columna (nombre semántico); por omisión, la clave. */
+  labelOf?: (qualified: string, key: string) => string;
   rows: BlockRow[];
   /** Cuadrícula fija: todas las filas visibles, sin añadir ni quitar. */
   fixedGrid: boolean;
@@ -25,6 +27,7 @@ export interface BlockCaptureTableProps {
 export function BlockCaptureTable({
   block,
   columns,
+  labelOf,
   rows,
   fixedGrid,
   onCell,
@@ -47,7 +50,7 @@ export function BlockCaptureTable({
               <th className="text-muted-foreground w-8 py-1.5 pr-2 font-normal">#</th>
               {columns.map((column) => (
                 <th key={column.key} className="py-1.5 pr-3 font-medium">
-                  {column.key}
+                  {labelOf ? labelOf(`${block.name}__${column.key}`, column.key) : column.key}
                   {column.unit ? (
                     <span className="text-muted-foreground font-normal"> ({column.unit})</span>
                   ) : null}

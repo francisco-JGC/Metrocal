@@ -23,38 +23,52 @@ test('recorrido completo de demostración', async ({ page }) => {
   // 5-6. Calibración con identificación y mediciones (viewport actual; el
   // mismo recorrido corre en el proyecto móvil).
   await page.goto(`/calibrate/${versionId}`);
+  const stage = (name: string) => page.getByRole('button', { name, exact: false });
+  const fill = async (values: Record<string, string>) => {
+    for (const [key, value] of Object.entries(values)) {
+      const field = page.locator(`#in-${key}`);
+      if (await field.count()) await field.fill(value);
+    }
+  };
   await page.locator('#adm-reference').fill(`DEMO-J-${Date.now()}`);
   await page.locator('#adm-client_name').fill('Cliente Demo');
   await page.locator('#adm-certificate_number').fill('DEMO-J-001');
-  const scalars: Record<string, string> = {
-    UnidadEscala: 'g', UnidadPatron: 'g', c_calibracion_c16: '0.01',
-    c_ku_e_e6: '0', PuntoRep: '1', PuntoEcc: '1',
+  await fill({ UnidadEscala: 'g', UnidadPatron: 'g', c_calibracion_c16: '0.01', c_ku_e_e6: '0' });
+  await stage('2. Condiciones ambientales').click();
+  await fill({
     c_general_i6: '20.1', c_general_i7: '20.3', c_general_i11: '45',
     c_general_i12: '46', c_general_i16: '1013', c_general_i17: '1012',
-  };
-  for (const [key, value] of Object.entries(scalars)) {
-    await page.locator(`#in-${key}`).fill(value);
-  }
+  });
+  await stage('3. Patrones').click();
   await page.getByRole('button', { name: 'Añadir fila' }).first().click();
   await page.getByLabel('comp_punto_1 fila 1 codigo').fill('NI-MCPM-JM-02 (200g)');
   await page.getByRole('button', { name: 'Añadir fila' }).last().click();
   await page.getByLabel('empuje fila 1 codigo').fill('NI-MCPM-JM-02 (200g)');
+  await stage('4. Puntos de calibración').click();
   await page.getByLabel('linealidad fila 1 indicacion').fill('0');
   await page.getByLabel('linealidad fila 1 sin_carga').fill('0');
   await page.getByLabel('linealidad fila 2 indicacion').fill('200.01');
   await page.getByLabel('linealidad fila 2 sin_carga').fill('0');
+  await stage('5. Repetibilidad').click();
+  await fill({ PuntoRep: '1' });
   for (let row = 1; row <= 5; row += 1) {
     await page.getByLabel(`repetibilidad fila ${row} indicacion`).fill('200.0');
     await page.getByLabel(`repetibilidad fila ${row} sin_carga`).fill('0');
+  }
+  await stage('6. Excentricidad').click();
+  await fill({ PuntoEcc: '1' });
+  for (let row = 1; row <= 5; row += 1) {
     await page.getByLabel(`excentricidad fila ${row} indicacion`).fill('200.0');
     await page.getByLabel(`excentricidad fila ${row} sin_carga`).fill('0');
   }
 
   // 7-8. Procesar y consultar resultados por punto.
+  await stage('7. Resultados').click();
   await page.getByRole('button', { name: 'Procesar calibración' }).click();
   await expect(page.getByText('Resultados por punto')).toBeVisible({ timeout: 60_000 });
 
-  // 9. Auditar una operación matemática (traza de la ejecución).
+  // 9. Auditar una operación matemática (traza bajo "avanzado").
+  await page.getByText('Auditoría matemática de la ejecución').click();
   await expect(page.getByText(/u_rep|repetibilidad__diferencia/).first()).toBeVisible();
 
   // 10. Clonar la versión.

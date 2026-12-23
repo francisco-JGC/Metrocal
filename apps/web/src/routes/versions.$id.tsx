@@ -91,6 +91,11 @@ function VersionEditorPage() {
           {editor.validate.isPending ? 'Validando…' : 'Validar en el motor'}
         </Button>
         <Button size="sm" variant="outline" asChild>
+          <Link to="/subprocess/$versionId" params={{ versionId: id }}>
+            Subprocesos
+          </Link>
+        </Button>
+        <Button size="sm" variant="outline" asChild>
           <Link to="/designer/$versionId" params={{ versionId: id }}>
             <Workflow aria-hidden />
             Diseñador visual

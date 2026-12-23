@@ -50,6 +50,8 @@ ignore = ["S101"]  # assert es legitimo en pytest
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S", "N802"]
+# El catalogo semantico usa simbolos metrologicos reales (ρ, ν, ×, σ).
+"src/metrocal_re/pipeline/semantics.py" = ["RUF001", "E501"]
 
 [tool.mypy]
 python_version = "3.12"
