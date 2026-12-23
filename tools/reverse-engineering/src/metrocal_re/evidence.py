@@ -49,8 +49,14 @@ def iter_documents(
             yield path
 
 
-def build_manifest(root: Path) -> list[DocumentFingerprint]:
+def build_manifest(
+    root: Path, suffixes: Iterable[str] = (".xlsx", ".xlsm", ".xls")
+) -> list[DocumentFingerprint]:
     """Construye el manifiesto de huellas de los documentos de `root`.
+
+    Args:
+        root: directorio con los documentos originales.
+        suffixes: extensiones a inventariar.
 
     Raises:
         FileNotFoundError: si el directorio no existe.
@@ -64,7 +70,7 @@ def build_manifest(root: Path) -> list[DocumentFingerprint]:
             size_bytes=path.stat().st_size,
             sha256=sha256_of(path),
         )
-        for path in iter_documents(root)
+        for path in iter_documents(root, suffixes)
     ]
 
 

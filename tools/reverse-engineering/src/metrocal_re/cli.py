@@ -44,6 +44,38 @@ def build_parser() -> argparse.ArgumentParser:
     inventory_cmd.add_argument("workbook", type=Path)
     inventory_cmd.add_argument("--output", type=Path, required=True)
 
+    analyze_cmd = subcommands.add_parser(
+        "analyze",
+        help="ejecuta la ingenieria inversa completa y genera los entregables",
+    )
+    analyze_cmd.add_argument(
+        "--sources",
+        type=Path,
+        default=Path("sources/NI-MCIT-B-01"),
+        help="directorio con el inventario OOXML y la documentacion de origen",
+    )
+    analyze_cmd.add_argument(
+        "--output",
+        type=Path,
+        default=Path("outputs/NI-MCIT-B-01"),
+        help="directorio donde se escriben los artefactos",
+    )
+
+    fill_cmd = subcommands.add_parser(
+        "fill", help="escribe un caso de calibracion en una copia del libro"
+    )
+    fill_cmd.add_argument("case", type=Path, help="caso de calibracion en JSON")
+    fill_cmd.add_argument("--template", type=Path, required=True)
+    fill_cmd.add_argument("--output", type=Path, required=True)
+    fill_cmd.add_argument("--expect-sha256", default=None, help="hash esperado de la plantilla")
+
+    results_cmd = subcommands.add_parser(
+        "results", help="lee los resultados de un libro ya recalculado"
+    )
+    results_cmd.add_argument("workbook", type=Path)
+    results_cmd.add_argument("--case", type=Path, required=True)
+    results_cmd.add_argument("--output", type=Path, default=None)
+
     return parser
 
 
@@ -67,6 +99,60 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"DISCREPANCIA: {problem}", file=sys.stderr)
                 return 1
             print(f"{len(manifest)} documento(s) coinciden con el manifiesto")
+            return 0
+
+        if args.command == "analyze":
+            from metrocal_re.reporting.artifacts import generate
+
+            result = generate(args.sources, args.output)
+            print(f"artefactos escritos en {args.output}")
+            for name, size in sorted(result.files.items()):
+                print(f"  {size / 1024:>10.1f} KiB  {name}")
+            print("\nmetricas:")
+            for key, value in result.metrics.items():
+                print(f"  {key}: {value}")
+            return 0
+
+        if args.command == "fill":
+            from metrocal_re.pipeline.case import CalibrationCase
+            from metrocal_re.pipeline.fill import fill
+
+            case = CalibrationCase.from_json(args.case)
+            report = fill(args.template, args.output, case, expected_sha256=args.expect_sha256)
+            print(f"caso {case.case_id}: {report.count} celdas escritas")
+            print(f"  plantilla sha256: {report.template_sha256[:16]}...")
+            print(f"  libro generado:   {report.workbook}")
+            for warning in report.warnings:
+                print(f"  AVISO: {warning}", file=sys.stderr)
+            if case.is_synthetic:
+                print("  ATENCION: caso sintetico, no es evidencia de exactitud")
+            return 0
+
+        if args.command == "results":
+            from metrocal_re.pipeline.case import CalibrationCase
+            from metrocal_re.pipeline.results import read
+
+            case = CalibrationCase.from_json(args.case)
+            results = read(
+                args.workbook,
+                case.equipment.unit,
+                len(case.linearity),
+                additional_table_unit=case.additional_table_unit,
+            )
+            payload = {"case": case.to_dict(), "results": results.to_dict()}
+            if args.output:
+                args.output.parent.mkdir(parents=True, exist_ok=True)
+                args.output.write_text(
+                    json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+                    encoding="utf-8",
+                )
+                print(f"resultados escritos en {args.output}")
+            else:
+                print(json.dumps(payload, indent=2, ensure_ascii=False))
+            if results.has_errors:
+                for message in results.errors_found:
+                    print(f"  ERROR EN CELDA: {message}", file=sys.stderr)
+                return 1
             return 0
 
         if args.command == "inventory":

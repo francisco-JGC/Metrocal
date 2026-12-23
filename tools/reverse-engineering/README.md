@@ -30,9 +30,41 @@ uv run mypy             # tipado estricto
 ## Comandos
 
 ```bash
-# Registra el hash y los metadatos de los documentos originales.
-uv run metrocal-re hash data/raw --output data/output/manifiesto.json
+# Ingeniería inversa completa: genera los 17 artefactos y los diagramas.
+uv run metrocal-re analyze \
+  --sources sources/NI-MCIT-B-01 \
+  --output  outputs/NI-MCIT-B-01
 
-# Inventario de fórmulas de un libro de Excel.
-uv run metrocal-re inventory data/raw/metodo.xlsx --output data/output/formulas.json
+# Registra el hash y los metadatos de los documentos originales.
+uv run metrocal-re hash sources/NI-MCIT-B-01 --output outputs/manifiesto.json
+
+# Comprueba que los originales no han cambiado.
+uv run metrocal-re verify sources/NI-MCIT-B-01 --manifest outputs/manifiesto.json
+
+# Inventario de fórmulas directamente desde un XLSX, cuando esté disponible.
+uv run metrocal-re inventory sources/NI-MCIT-B-01/metodo.xlsx --output outputs/formulas.json
 ```
+
+## Arquitectura
+
+Responsabilidades separadas; **no se usan expresiones regulares como
+analizador**.
+
+```
+src/metrocal_re/
+├── evidence.py          hash y manifiesto de las fuentes
+├── ooxml/               carga tipada del inventario OOXML
+├── formula/             lexer · AST · parser · render · traslación A1
+├── analysis/            expansión · tablas · grafo · catálogo ·
+│                        algoritmos · clasificación · certificados
+└── reporting/           artefactos y diagramas Mermaid
+```
+
+## Qué NO se versiona
+
+`sources/`, `outputs/` y `docs/metrology/NI-MCIT-B-01/` están excluidos de
+Git. Contienen material confidencial de Metrocal, cuyo `LEEME.md` prohíbe
+expresamente publicarlo o subirlo a repositorios públicos.
+
+Las pruebas usan un **libro sintético** y no dependen de esas fuentes: una
+copia limpia del repositorio pasa `pytest` sin tener los archivos.

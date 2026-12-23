@@ -72,3 +72,18 @@ minio-data/
 
 # TanStack Router (generado)
 .tanstack/
+
+# ---- Fuentes y resultados confidenciales del piloto (fase 1) ----
+# El repositorio es PUBLICO. Hasta que deje de serlo, ni las fuentes de
+# Metrocal ni los artefactos derivados de ellas (inventarios de formulas,
+# grafos, definiciones de metodo) entran en el control de versiones:
+# son el conocimiento tecnico de la empresa, no solo "archivos de apoyo".
+/INSTRUCCIONES.md
+/INSTRUCCIONES_CLAUDE.md
+/LEEME.md
+/inventario_ooxml.json
+tools/reverse-engineering/sources/
+tools/reverse-engineering/outputs/
+# Los casos llevan codigos reales de patrones de Metrocal.
+tools/reverse-engineering/cases/
+docs/metrology/NI-MCIT-B-01/

@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metrocal.local/schemas/method-draft.schema.json",
+  "title": "Borrador de método derivado de ingeniería inversa",
+  "description": "Valida el borrador producido por las herramientas de ingeniería inversa. Un documento válido NO es un método aprobado: el campo `approved` debe ser falso mientras el responsable metrológico no lo valide.",
+  "type": "object",
+  "required": [
+    "artifacts_version",
+    "tool_version",
+    "method_code",
+    "version_id",
+    "status",
+    "approved",
+    "source_workbook",
+    "source_sha256",
+    "element_status_legend",
+    "sheets",
+    "defined_names"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "artifacts_version": { "type": "string", "minLength": 1 },
+    "ast_version": { "type": "string" },
+    "tool_version": { "type": "string" },
+    "method_code": { "type": "string", "pattern": "^[A-Z0-9][A-Z0-9-]{2,31}$" },
+    "version_id": { "type": "string", "minLength": 1 },
+    "status": {
+      "enum": ["borrador"],
+      "description": "Un artefacto de ingeniería inversa solo puede estar en borrador."
+    },
+    "approved": {
+      "const": false,
+      "description": "Nunca puede ser verdadero en un artefacto generado automáticamente."
+    },
+    "source_workbook": { "type": "string", "minLength": 1 },
+    "source_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "statement": { "type": "string" },
+    "warning": { "type": "string" },
+    "element_status_legend": {
+      "type": "object",
+      "required": ["extraido", "inferido", "pendiente_de_aclaracion"],
+      "additionalProperties": { "type": "string" }
+    },
+    "sheets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "status"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "role": { "type": ["string", "null"] },
+          "status": { "$ref": "#/$defs/element_status" }
+        }
+      }
+    },
+    "defined_names": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "definition", "status"],
+        "properties": {
+          "name": { "type": "string" },
+          "definition": { "type": "string" },
+          "status": { "$ref": "#/$defs/element_status" }
+        }
+      }
+    },
+    "certificate_profiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["profile", "fields", "meaning_status"],
+        "properties": {
+          "profile": { "enum": ["+ONA_kg", "+ONA_lb&kg", "+ONA_kg&lb", "-ONA_lb&kg", "-ONA_kg"] },
+          "fields": { "type": "integer", "minimum": 0 },
+          "uses_second_table": { "type": "boolean" },
+          "meaning_status": { "$ref": "#/$defs/element_status" }
+        }
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "candidates": { "type": "integer", "minimum": 0 },
+        "status": { "$ref": "#/$defs/element_status" },
+        "reason": { "type": "string" }
+      }
+    },
+    "reference_tables": {
+      "type": "object",
+      "required": ["status", "values_available"],
+      "properties": {
+        "declared": { "type": "integer", "minimum": 0 },
+        "with_sheet_resolved": { "type": "integer", "minimum": 0 },
+        "values_available": { "type": "boolean" },
+        "status": { "$ref": "#/$defs/element_status" }
+      }
+    },
+    "numeric_policy": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": { "$ref": "#/$defs/element_status" },
+        "reason": { "type": "string" }
+      }
+    }
+  },
+  "$defs": {
+    "element_status": {
+      "enum": ["extraido", "inferido", "pendiente_de_aclaracion"],
+      "description": "Distingue lo extraído del original, lo inferido por las herramientas y lo que requiere decisión metrológica."
+    }
+  }
+}

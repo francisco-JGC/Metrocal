@@ -28,46 +28,51 @@ Criterios de aceptación: ver [`FASE_0_ACEPTACION.md`](FASE_0_ACEPTACION.md).
 
 ---
 
-## Fase 1 — Ingeniería inversa de NI-MCIT-B-01 · **BLOQUEADA**
+## Fase 1 — Ingeniería inversa de NI-MCIT-B-01 · **PARCIAL (avanzada)**
 
-**Bloqueo:** no se han recibido los documentos fuente. El enunciado menciona
-`INSTRUCCIONES_CLAUDE.md`, `metrocal_piloto_confidencial.zip` y el archivo
-Excel original autorizado; **ninguno está presente en el directorio de
-trabajo**.
+Ejecutada el 22 de diciembre de 2026 sobre el inventario OOXML entregado.
+**No puede declararse completada**: falta el archivo Excel original.
 
-Inventario declarado en la documentación preliminar, pendiente de verificar:
-12 hojas, 9 264 fórmulas, 102 nombres definidos, 9 tablas, 11 validaciones,
-57 grupos de formato condicional y 5 variantes de certificado.
+### Entregado
 
-### Qué se puede hacer hoy sin los archivos
+- Herramientas reutilizables en `tools/reverse-engineering`: tokenizador y
+  analizador sintáctico reales de fórmulas de Excel, AST serializable,
+  traslación de referencias, resolución de referencias estructuradas, grafo de
+  dependencias, normalización de algoritmos, clasificación semántica y
+  generación de artefactos. **87 pruebas**, ruff y `mypy --strict` limpios.
+- **9 264 fórmulas** inventariadas y expandidas, coincidiendo exactamente con
+  lo declarado por la extracción previa.
+- **9 264 analizadas a AST** (100 %), ninguna sin resolver.
+- Grafo de **12 020 nodos** sin ciclos, con orden topológico.
+- **209 algoritmos** distintos; 22 cubren el 80 % de las celdas.
+- **32 funciones** de Excel catalogadas; 9 ya cubiertas por el motor.
+- Las **5 variantes** de certificado documentadas, coincidiendo con la
+  especificación de Metrocal.
+- 17 artefactos en `tools/reverse-engineering/outputs/NI-MCIT-B-01/` y 14
+  documentos en `docs/metrology/NI-MCIT-B-01/`. **Ninguno se versiona**: son
+  confidenciales.
 
-- Las herramientas ya están construidas y probadas: registro de hashes,
-  verificación de integridad e inventario de fórmulas con resolución de
-  referencias.
+### Bloqueos
 
-### Qué se hará al recibirlos
+El **XLSX original fue entregado** (SHA-256 verificado) y desbloqueó: 3 445
+valores literales, las 9 tablas con su hoja, el grafo con **0 referencias sin
+resolver**, y una tubería ejecutable rellenar → recalcular → leer resultados.
 
-1. Preservar los originales en `data/raw/` y registrar su hash.
-2. Inventario completo de fórmulas y nombres definidos.
-3. Expansión de fórmulas compartidas.
-4. Resolución de referencias entre hojas.
-5. Identificación y clasificación de variables (entradas, intermedias,
-   resultados, constantes).
-6. AST de cada expresión y grafo de dependencias.
-7. Mapa de reglas de negocio.
-8. Normalización de algoritmos repetidos.
-9. Matriz de trazabilidad celda → variable semántica.
-10. Registro de inconsistencias en `docs/metrology/DISCREPANCIAS.md`.
-11. Casos de prueba a partir de calibraciones históricas aprobadas.
-12. Correspondencia entre campos de certificado y cálculos.
+| Bloqueo restante | Consecuencia |
+|---------|--------------|
+| **Sin calibraciones históricas aprobadas** | No hay casos dorados |
+| **Sin entorno de Excel de referencia** | LibreOffice no demuestra equivalencia |
+| **26 preguntas metrológicas abiertas** | 2 bloquean la fase, 15 bloquean el motor |
 
-### Lo que no se hará
+### Punto exacto desde el que continuar
 
-No se inventarán fórmulas ni reglas metrológicas. No se trabajará con datos
-reales de clientes sin anonimizar. No se implementarán los otros doce
-métodos.
-
----
+1. Resolver **P-02** (calibraciones históricas aprobadas y anonimizadas) y
+   **P-03** (entorno de Excel de referencia autorizado).
+2. Construir los casos dorados con la tubería ya operativa y comparar contra
+   Excel, no contra LibreOffice.
+3. Responder las 15 preguntas de prioridad **A** antes de tocar el motor.
+4. Validar D-0009 (código de higrotermómetro inválido publica `#N/A`) y
+   D-0010 (la primera fila de resultados es de unidades).
 
 ## Fase 2 — Núcleo matemático y DSL · **BASE IMPLEMENTADA**
 

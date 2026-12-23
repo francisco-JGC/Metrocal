@@ -206,7 +206,7 @@ Si algo falla, se reporta el fallo. No se "arregla" ocultándolo.
 | Fase | Contenido | Estado |
 |------|-----------|--------|
 | 0 | Inicialización, arquitectura base, contratos, CI | **Completada** |
-| 1 | Ingeniería inversa de NI-MCIT-B-01 | Bloqueada: faltan los documentos fuente |
+| 1 | Ingeniería inversa de NI-MCIT-B-01 | **Parcial**: falta el XLSX original |
 | 2 | Núcleo matemático y DSL en Rust | Base implementada en la fase 0 |
 | 3 | Validación matemática y equivalencia | Pendiente |
 | 4 | Backend empresarial y persistencia | Base implementada en la fase 0 |
