@@ -129,6 +129,41 @@ export interface Definition {
   sections: FormSection[];
 }
 
+/** Campo de un bloque de certificado: vínculo con una variable del motor. */
+export interface CertificateField {
+  label: string;
+  variable: string;
+  decimals?: number;
+  unit?: string;
+}
+
+/** Bloque de presentación de un perfil de certificado. */
+export interface CertificateBlock {
+  type: 'header' | 'text' | 'variables' | 'lab_info' | 'instrument' | 'results_table' | 'points_table' | 'note' | 'footer';
+  title?: string;
+  text?: string;
+  fields?: CertificateField[];
+  visible_if_variable?: string;
+  visible_if_equals?: string;
+}
+
+/** Perfil de certificado persistido y versionado. */
+export interface CertificateProfile {
+  id?: string;
+  version_id?: string;
+  name: string;
+  title?: string;
+  blocks: CertificateBlock[];
+}
+
+/** Resultado de probar una fórmula con datos de ejemplo. */
+export interface FormulaPreview {
+  status: string;
+  value?: EngineValue;
+  warnings?: Array<Record<string, unknown>>;
+  error_detail?: Record<string, unknown>;
+}
+
 /** Informe de validación devuelto por el motor. */
 export interface ValidationReport {
   valid: boolean;

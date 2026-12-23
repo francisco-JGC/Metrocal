@@ -323,6 +323,93 @@ func (r *Repository) UpsertVariable(
 	return toVariable(row), nil
 }
 
+// UpsertCertificateProfile guarda un perfil de certificado de la versión.
+func (r *Repository) UpsertCertificateProfile(
+	ctx context.Context, versionID string, profile domain.CertificateProfile,
+) (domain.CertificateProfile, error) {
+	id, err := uuid(versionID)
+	if err != nil {
+		return domain.CertificateProfile{}, err
+	}
+	blocks, err := json.Marshal(profile.Blocks)
+	if err != nil {
+		return domain.CertificateProfile{}, fmt.Errorf("bloques del perfil no serializables: %w", err)
+	}
+	row, err := r.queries.UpsertCertificateProfile(ctx, db.UpsertCertificateProfileParams{
+		VersionID: id,
+		Name:      profile.Name,
+		Title:     profile.Title,
+		Blocks:    blocks,
+	})
+	if err != nil {
+		return domain.CertificateProfile{}, translate(err)
+	}
+	return toCertificateProfile(row)
+}
+
+// ListCertificateProfiles enumera los perfiles de la versión.
+func (r *Repository) ListCertificateProfiles(
+	ctx context.Context, versionID string,
+) ([]domain.CertificateProfile, error) {
+	id, err := uuid(versionID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.queries.ListCertificateProfiles(ctx, id)
+	if err != nil {
+		return nil, translate(err)
+	}
+	profiles := make([]domain.CertificateProfile, 0, len(rows))
+	for _, row := range rows {
+		profile, err := toCertificateProfile(row)
+		if err != nil {
+			return nil, err
+		}
+		profiles = append(profiles, profile)
+	}
+	return profiles, nil
+}
+
+// GetCertificateProfile devuelve un perfil por nombre.
+func (r *Repository) GetCertificateProfile(
+	ctx context.Context, versionID, name string,
+) (domain.CertificateProfile, error) {
+	id, err := uuid(versionID)
+	if err != nil {
+		return domain.CertificateProfile{}, err
+	}
+	row, err := r.queries.GetCertificateProfile(ctx, db.GetCertificateProfileParams{
+		VersionID: id,
+		Name:      name,
+	})
+	if err != nil {
+		return domain.CertificateProfile{}, translate(err)
+	}
+	return toCertificateProfile(row)
+}
+
+func toCertificateProfile(row db.MetrocalCertificateProfile) (domain.CertificateProfile, error) {
+	profile := domain.CertificateProfile{
+		ID:        uuidString(row.ID),
+		VersionID: uuidString(row.VersionID),
+		Name:      row.Name,
+		Title:     row.Title,
+	}
+	if err := json.Unmarshal(row.Blocks, &profile.Blocks); err != nil {
+		return domain.CertificateProfile{}, fmt.Errorf("bloques de perfil ilegibles: %w", err)
+	}
+	return profile, nil
+}
+
+// DeleteBlock elimina un bloque de una versión en borrador.
+func (r *Repository) DeleteBlock(ctx context.Context, versionID, name string) error {
+	id, err := uuid(versionID)
+	if err != nil {
+		return err
+	}
+	return translate(r.queries.DeleteBlock(ctx, db.DeleteBlockParams{VersionID: id, Name: name}))
+}
+
 // DeleteVariable elimina una variable de una versión.
 //
 // El bloque forma parte de la identidad: columnas homónimas de bloques

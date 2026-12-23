@@ -49,6 +49,10 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Get("/{id}/variables/{key}/impact", h.impact)
 		r.Put("/{id}/reference-tables", h.upsertTable)
 		r.Put("/{id}/blocks", h.upsertBlock)
+		r.Delete("/{id}/blocks/{name}", h.deleteBlock)
+		r.Post("/{id}/preview", h.previewFormula)
+		r.Get("/{id}/certificate-profiles", h.listCertificateProfiles)
+		r.Put("/{id}/certificate-profiles", h.upsertCertificateProfile)
 		r.Put("/{id}/sections", h.upsertSection)
 		r.Get("/{id}/runs", h.listRuns)
 	})
@@ -64,6 +68,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Get("/{id}", h.getRun)
 		r.Get("/compare", h.compare)
 		r.Get("/{id}/certificate", h.certificateHTML)
+		r.Get("/{id}/export", h.exportRun)
 		r.Get("/{id}/certificate-drafts", h.listDrafts)
 		r.Post("/{id}/certificate-drafts", h.registerDraft)
 	})
@@ -273,6 +278,64 @@ func (h *Handler) upsertBlock(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, r, http.StatusOK, stored)
 }
 
+func (h *Handler) deleteBlock(w http.ResponseWriter, r *http.Request) {
+	err := h.service.DeleteBlock(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "name"))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, map[string]string{"status": "bloque eliminado"})
+}
+
+func (h *Handler) exportRun(w http.ResponseWriter, r *http.Request) {
+	export, err := h.service.ExportRun(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, export)
+}
+
+func (h *Handler) listCertificateProfiles(w http.ResponseWriter, r *http.Request) {
+	profiles, err := h.service.ListCertificateProfiles(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, map[string]any{"items": profiles})
+}
+
+func (h *Handler) upsertCertificateProfile(w http.ResponseWriter, r *http.Request) {
+	var profile domain.CertificateProfile
+	if !decode(w, r, &profile) {
+		return
+	}
+	stored, err := h.service.UpsertCertificateProfile(r.Context(), chi.URLParam(r, "id"), profile)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, stored)
+}
+
+func (h *Handler) previewFormula(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Formula   string                        `json:"formula"`
+		BaseRunID string                        `json:"base_run_id"`
+		Inputs    map[string]domain.EngineValue `json:"inputs"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	preview, err := h.service.PreviewFormula(
+		r.Context(), chi.URLParam(r, "id"), body.Formula, body.BaseRunID, body.Inputs)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, preview)
+}
+
 func (h *Handler) upsertTable(w http.ResponseWriter, r *http.Request) {
 	var table domain.ReferenceTable
 	if !decode(w, r, &table) {
@@ -419,7 +482,7 @@ func (h *Handler) compare(w http.ResponseWriter, r *http.Request) {
 //
 // Es la entrada de la generación de PDF con Chromium.
 func (h *Handler) certificateHTML(w http.ResponseWriter, r *http.Request) {
-	document, err := h.service.CertificateHTML(r.Context(), chi.URLParam(r, "id"))
+	document, err := h.service.CertificateHTML(r.Context(), chi.URLParam(r, "id"), r.URL.Query().Get("profile"))
 	if err != nil {
 		fail(w, r, err)
 		return

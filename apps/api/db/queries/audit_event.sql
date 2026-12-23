@@ -49,3 +49,21 @@ WHERE resource_type = @resource_type
   AND resource_id = @resource_id
 ORDER BY id DESC
 LIMIT @page_size OFFSET @page_offset;
+
+-- name: ListRecentAuditEvents :many
+-- Ultimos eventos de toda la plataforma, para el panel de auditoria.
+SELECT
+    id,
+    occurred_at,
+    actor_id,
+    actor_label,
+    action,
+    resource_type,
+    resource_id,
+    correlation_id,
+    payload,
+    previous_hash,
+    entry_hash
+FROM metrocal.audit_event
+ORDER BY id DESC
+LIMIT @page_size OFFSET @page_offset;

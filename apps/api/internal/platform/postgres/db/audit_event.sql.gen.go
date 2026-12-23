@@ -151,3 +151,59 @@ func (q *Queries) ListAuditEventsByResource(ctx context.Context, arg ListAuditEv
 	}
 	return items, nil
 }
+
+const listRecentAuditEvents = `-- name: ListRecentAuditEvents :many
+SELECT
+    id,
+    occurred_at,
+    actor_id,
+    actor_label,
+    action,
+    resource_type,
+    resource_id,
+    correlation_id,
+    payload,
+    previous_hash,
+    entry_hash
+FROM metrocal.audit_event
+ORDER BY id DESC
+LIMIT $2 OFFSET $1
+`
+
+type ListRecentAuditEventsParams struct {
+	PageOffset int32
+	PageSize   int32
+}
+
+// Ultimos eventos de toda la plataforma, para el panel de auditoria.
+func (q *Queries) ListRecentAuditEvents(ctx context.Context, arg ListRecentAuditEventsParams) ([]MetrocalAuditEvent, error) {
+	rows, err := q.db.Query(ctx, listRecentAuditEvents, arg.PageOffset, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MetrocalAuditEvent{}
+	for rows.Next() {
+		var i MetrocalAuditEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.OccurredAt,
+			&i.ActorID,
+			&i.ActorLabel,
+			&i.Action,
+			&i.ResourceType,
+			&i.ResourceID,
+			&i.CorrelationID,
+			&i.Payload,
+			&i.PreviousHash,
+			&i.EntryHash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

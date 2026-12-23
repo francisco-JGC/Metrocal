@@ -10,6 +10,7 @@ import { useVersionEditor } from '@/features/methods/hooks/use-version-editor';
 import { FormulaEditor } from '@/features/methods/components/formula-editor';
 import { ValidationReport } from '@/features/methods/components/validation-report';
 import { VariableTable } from '@/features/methods/components/variable-table';
+import { FormulaTester } from '@/features/methods/components/formula-tester';
 
 export const Route = createFileRoute('/versions/$id')({
   loader: ({ context, params }) => context.queryClient.ensureQueryData(definitionQuery(params.id)),
@@ -90,6 +91,12 @@ function VersionEditorPage() {
           {editor.validate.isPending ? 'Validando…' : 'Validar en el motor'}
         </Button>
         <Button size="sm" variant="outline" asChild>
+          <Link to="/designer/$versionId" params={{ versionId: id }}>
+            <Workflow aria-hidden />
+            Diseñador visual
+          </Link>
+        </Button>
+        <Button size="sm" variant="outline" asChild>
           <Link to="/laboratory/$id" params={{ id }}>
             <FlaskConical aria-hidden />
             Laboratorio de pruebas
@@ -99,6 +106,16 @@ function VersionEditorPage() {
           <Link to="/calibrate/$versionId" params={{ versionId: id }}>
             <ClipboardList aria-hidden />
             Capturar calibración
+          </Link>
+        </Button>
+        <Button size="sm" variant="outline" asChild>
+          <Link to="/forms/$versionId" params={{ versionId: id }}>
+            Formularios
+          </Link>
+        </Button>
+        <Button size="sm" variant="outline" asChild>
+          <Link to="/certificates/$versionId" params={{ versionId: id }}>
+            Certificados
           </Link>
         </Button>
         {session.canConfigure ? (
@@ -164,6 +181,15 @@ function VersionEditorPage() {
                 saving={editor.saving}
               />
             )}
+            {selected.role !== 'input' && selected.role !== 'constant' ? (
+              <div className="mt-3">
+                <FormulaTester
+                  versionId={id}
+                  formula={editor.draftFormula}
+                  savedFormula={selected.formula ?? ''}
+                />
+              </div>
+            ) : null}
             {editor.saveError ? (
               <p role="alert" className="text-destructive mt-2 text-sm">
                 No fue posible guardar: {String(editor.saveError)}

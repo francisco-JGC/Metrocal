@@ -154,3 +154,25 @@ ORDER BY display_order, name;
 -- name: DeleteBlock :exec
 DELETE FROM metrocal.method_block
 WHERE version_id = @version_id AND name = @name;
+
+-- name: UpsertCertificateProfile :one
+INSERT INTO metrocal.certificate_profile (version_id, name, title, blocks)
+VALUES (@version_id, @name, @title, @blocks)
+ON CONFLICT (version_id, name) DO UPDATE SET
+    title = EXCLUDED.title,
+    blocks = EXCLUDED.blocks,
+    updated_at = now()
+RETURNING *;
+
+-- name: ListCertificateProfiles :many
+SELECT * FROM metrocal.certificate_profile
+WHERE version_id = @version_id
+ORDER BY name;
+
+-- name: GetCertificateProfile :one
+SELECT * FROM metrocal.certificate_profile
+WHERE version_id = @version_id AND name = @name;
+
+-- name: DeleteCertificateProfile :exec
+DELETE FROM metrocal.certificate_profile
+WHERE version_id = @version_id AND name = @name;

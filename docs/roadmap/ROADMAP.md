@@ -228,6 +228,64 @@ desde entradas legítimas: ya no existe ninguna entrada manual artificial.
 - Vincular el actor autenticado a la bitácora de auditoría de datos.
 - Pulido móvil (gestos, pasos guiados); la captura es responsive y usable.
 
+## Fase 2D — Plataforma de configuración autónoma · **PARCIAL (configuración web operativa)**
+
+Ejecutada el 23 de diciembre de 2026. Un metrólogo configura métodos desde la
+web —bloques, variables, fórmulas, formularios y certificados— sin tocar
+código, con auditoría de identidad real en cada operación.
+
+### Entregado y verificado
+
+- **Diseñador visual** (§1): grafo React Flow con las dependencias REALES del
+  motor (mismo criterio de mención que el backend), foco por vecindario,
+  creación/borrado de bloques (el borrado valida dependientes externos),
+  creación de variables/columnas, impacto por variable. Persistido por Go+PG,
+  ejecutado por Rust.
+- **Editor matemático** (§2): a lo existente (Monaco con autocompletado,
+  catálogo, KaTeX) se añadió el probador con datos de ejemplo: evalúa la
+  fórmula en el contexto REAL de una ejecución histórica elegida (endpoint
+  `POST /versions/{id}/preview`, nada se persiste) y compara el resultado de
+  la fórmula editada con la guardada.
+- **Formularios persistentes** (§3): diseñador de secciones y campos
+  vinculados a variables; tablas repetibles vinculadas a bloques (generación
+  automática desde las columnas); reordenar, obligatorios, calculados de solo
+  lectura; previsualización escritorio/móvil; la captura renderiza la
+  configuración guardada y conserva el camino por definición como respaldo.
+- **Certificados** (§4): perfiles por bloques persistidos y versionados
+  (migración 00007), renderizador que los interpreta sobre la ejecución
+  persistida, decimales de presentación (el valor persistido no se toca),
+  visibilidad condicional, vista previa HTML/PDF. Primer perfil **+ONA_kg**
+  creado respetando la regla documentada de origen X21 (los otros cuatro usan
+  X22); marca de BORRADOR impuesta por el renderizador, no configurable.
+- **Auditoría por usuario** (§5): bitácora append-only encadenada por hash,
+  identidad SIEMPRE desde la sesión verificada (`platform/identity`), eventos
+  con versión anterior/nueva para métodos, versiones, variables, fórmulas,
+  bloques, tablas, formularios, certificados, mediciones y ejecuciones; si la
+  auditoría falla, la operación falla. Vista web con filtros.
+- **Método sintético** (§9): `DEMO-TERMO-01` creado solo con las operaciones
+  del configurador web: bloque, fórmulas por fila, agregaciones, búsqueda en
+  tabla propia, dictamen condicional, formulario de dos secciones y
+  certificado propio con decimales. Ejecuta en Rust: CONFORME.
+- **Correspondencia de cobertura** (§7): mapa completo de las 9 264 fórmulas
+  en `metrics/coverage-map-fase2d.json` — 3 798 ejecutables/ejecutadas, 3 210
+  trazabilidad desnormalizada (la resuelve el modelo), 996 presentación, 768
+  catálogo como datos, 200 auxiliares DISTINCT, 66 rama lb/kg de perfiles,
+  215 pendientes de clasificar. Alcance de los «0 bloqueos» aclarado.
+- **Preparación de validación con Excel** (§8): `GET /runs/{id}/export`
+  (entradas, intermedios, finales, coordenadas originales, unidades,
+  versiones) y **10 casos exportados** en `validation-cases/` cubriendo
+  puntos (1/3/10), unidades (g/kg), composición múltiple, ambiente, ramas de
+  k (2 y 2.87), convección y límites de CMC. Sin afirmación de equivalencia.
+
+### Lo que NO se hizo
+
+- Recalcular el libro original con estos casos y comparar (fase 3).
+- Los perfiles ONA 2-5 y los decimales dinámicos en función de `decim`.
+- Campos administrativos del certificado (cliente, número) — esperan el
+  modelo de datos administrativo.
+- Arrastrar y soltar en los diseñadores (se reordena con botones).
+- Pruebas E2E automatizadas de interfaz (la verificación E2E fue por API).
+
 ## Fase 3 — Validación matemática y equivalencia
 
 Depende de la fase 1. Comparación contra casos históricos aprobados,

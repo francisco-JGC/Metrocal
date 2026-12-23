@@ -10,9 +10,13 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuditRouteImport } from './routes/audit'
 import { Route as SystemRouteImport } from './routes/system'
 import { Route as CalibrateVersionIdRouteImport } from './routes/calibrate.$versionId'
 import { Route as CaptureSessionIdRouteImport } from './routes/capture.$sessionId'
+import { Route as CertificatesVersionIdRouteImport } from './routes/certificates.$versionId'
+import { Route as DesignerVersionIdRouteImport } from './routes/designer.$versionId'
+import { Route as FormsVersionIdRouteImport } from './routes/forms.$versionId'
 import { Route as LaboratoryIdRouteImport } from './routes/laboratory.$id'
 import { Route as MethodsIndexRouteImport } from './routes/methods.index'
 import { Route as MethodsCodeRouteImport } from './routes/methods.$code'
@@ -21,6 +25,11 @@ import { Route as VersionsIdRouteImport } from './routes/versions.$id'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuditRoute = AuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SystemRoute = SystemRouteImport.update({
@@ -36,6 +45,21 @@ const CalibrateVersionIdRoute = CalibrateVersionIdRouteImport.update({
 const CaptureSessionIdRoute = CaptureSessionIdRouteImport.update({
   id: '/capture/$sessionId',
   path: '/capture/$sessionId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CertificatesVersionIdRoute = CertificatesVersionIdRouteImport.update({
+  id: '/certificates/$versionId',
+  path: '/certificates/$versionId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DesignerVersionIdRoute = DesignerVersionIdRouteImport.update({
+  id: '/designer/$versionId',
+  path: '/designer/$versionId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FormsVersionIdRoute = FormsVersionIdRouteImport.update({
+  id: '/forms/$versionId',
+  path: '/forms/$versionId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LaboratoryIdRoute = LaboratoryIdRouteImport.update({
@@ -61,9 +85,13 @@ const VersionsIdRoute = VersionsIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/audit': typeof AuditRoute
   '/system': typeof SystemRoute
   '/calibrate/$versionId': typeof CalibrateVersionIdRoute
   '/capture/$sessionId': typeof CaptureSessionIdRoute
+  '/certificates/$versionId': typeof CertificatesVersionIdRoute
+  '/designer/$versionId': typeof DesignerVersionIdRoute
+  '/forms/$versionId': typeof FormsVersionIdRoute
   '/laboratory/$id': typeof LaboratoryIdRoute
   '/methods/$code': typeof MethodsCodeRoute
   '/versions/$id': typeof VersionsIdRoute
@@ -71,9 +99,13 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/audit': typeof AuditRoute
   '/system': typeof SystemRoute
   '/calibrate/$versionId': typeof CalibrateVersionIdRoute
   '/capture/$sessionId': typeof CaptureSessionIdRoute
+  '/certificates/$versionId': typeof CertificatesVersionIdRoute
+  '/designer/$versionId': typeof DesignerVersionIdRoute
+  '/forms/$versionId': typeof FormsVersionIdRoute
   '/laboratory/$id': typeof LaboratoryIdRoute
   '/methods/$code': typeof MethodsCodeRoute
   '/versions/$id': typeof VersionsIdRoute
@@ -82,9 +114,13 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/audit': typeof AuditRoute
   '/system': typeof SystemRoute
   '/calibrate/$versionId': typeof CalibrateVersionIdRoute
   '/capture/$sessionId': typeof CaptureSessionIdRoute
+  '/certificates/$versionId': typeof CertificatesVersionIdRoute
+  '/designer/$versionId': typeof DesignerVersionIdRoute
+  '/forms/$versionId': typeof FormsVersionIdRoute
   '/laboratory/$id': typeof LaboratoryIdRoute
   '/methods/$code': typeof MethodsCodeRoute
   '/versions/$id': typeof VersionsIdRoute
@@ -94,9 +130,13 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/audit'
     | '/system'
     | '/calibrate/$versionId'
     | '/capture/$sessionId'
+    | '/certificates/$versionId'
+    | '/designer/$versionId'
+    | '/forms/$versionId'
     | '/laboratory/$id'
     | '/methods/$code'
     | '/versions/$id'
@@ -104,9 +144,13 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/audit'
     | '/system'
     | '/calibrate/$versionId'
     | '/capture/$sessionId'
+    | '/certificates/$versionId'
+    | '/designer/$versionId'
+    | '/forms/$versionId'
     | '/laboratory/$id'
     | '/methods/$code'
     | '/versions/$id'
@@ -114,9 +158,13 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/audit'
     | '/system'
     | '/calibrate/$versionId'
     | '/capture/$sessionId'
+    | '/certificates/$versionId'
+    | '/designer/$versionId'
+    | '/forms/$versionId'
     | '/laboratory/$id'
     | '/methods/$code'
     | '/versions/$id'
@@ -125,9 +173,13 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AuditRoute: typeof AuditRoute
   SystemRoute: typeof SystemRoute
   CalibrateVersionIdRoute: typeof CalibrateVersionIdRoute
   CaptureSessionIdRoute: typeof CaptureSessionIdRoute
+  CertificatesVersionIdRoute: typeof CertificatesVersionIdRoute
+  DesignerVersionIdRoute: typeof DesignerVersionIdRoute
+  FormsVersionIdRoute: typeof FormsVersionIdRoute
   LaboratoryIdRoute: typeof LaboratoryIdRoute
   MethodsCodeRoute: typeof MethodsCodeRoute
   VersionsIdRoute: typeof VersionsIdRoute
@@ -141,6 +193,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/audit': {
+      id: '/audit'
+      path: '/audit'
+      fullPath: '/audit'
+      preLoaderRoute: typeof AuditRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/system': {
@@ -162,6 +221,27 @@ declare module '@tanstack/react-router' {
       path: '/capture/$sessionId'
       fullPath: '/capture/$sessionId'
       preLoaderRoute: typeof CaptureSessionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/certificates/$versionId': {
+      id: '/certificates/$versionId'
+      path: '/certificates/$versionId'
+      fullPath: '/certificates/$versionId'
+      preLoaderRoute: typeof CertificatesVersionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/designer/$versionId': {
+      id: '/designer/$versionId'
+      path: '/designer/$versionId'
+      fullPath: '/designer/$versionId'
+      preLoaderRoute: typeof DesignerVersionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/forms/$versionId': {
+      id: '/forms/$versionId'
+      path: '/forms/$versionId'
+      fullPath: '/forms/$versionId'
+      preLoaderRoute: typeof FormsVersionIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/laboratory/$id': {
@@ -197,9 +277,13 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AuditRoute: AuditRoute,
   SystemRoute: SystemRoute,
   CalibrateVersionIdRoute: CalibrateVersionIdRoute,
   CaptureSessionIdRoute: CaptureSessionIdRoute,
+  CertificatesVersionIdRoute: CertificatesVersionIdRoute,
+  DesignerVersionIdRoute: DesignerVersionIdRoute,
+  FormsVersionIdRoute: FormsVersionIdRoute,
   LaboratoryIdRoute: LaboratoryIdRoute,
   MethodsCodeRoute: MethodsCodeRoute,
   VersionsIdRoute: VersionsIdRoute,

@@ -15,6 +15,7 @@ import (
 	"github.com/metrocal/platform/apps/api/internal/modules/auth/app"
 	"github.com/metrocal/platform/apps/api/internal/modules/auth/domain"
 	"github.com/metrocal/platform/apps/api/internal/platform/httpx"
+	"github.com/metrocal/platform/apps/api/internal/platform/identity"
 )
 
 // CookieName es la cookie de sesion de la plataforma.
@@ -73,7 +74,14 @@ func (h *Handler) Middleware(next http.Handler) http.Handler {
 				"el rol de la cuenta no permite esta operacion")
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), contextKey{}, user)))
+		ctx := context.WithValue(r.Context(), contextKey{}, user)
+		// La identidad auditable procede SIEMPRE de la sesion verificada.
+		ctx = identity.WithPrincipal(ctx, identity.Principal{
+			ID:    user.ID,
+			Label: user.Email,
+			Role:  string(user.Role),
+		})
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 

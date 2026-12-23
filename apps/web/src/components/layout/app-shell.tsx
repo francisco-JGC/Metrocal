@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { Activity, FlaskConical, Gauge } from 'lucide-react';
+import { Activity, FlaskConical, Gauge, ScrollText } from 'lucide-react';
 import { ConnectivityBanner } from '@/features/offline/components/connectivity-banner';
 import { SessionBadge } from '@/features/auth/components/session-badge';
 import { t } from '@/i18n/es';
@@ -8,6 +8,7 @@ import { t } from '@/i18n/es';
 const navigation = [
   { to: '/', label: t.nav.home, icon: Gauge },
   { to: '/methods', label: t.nav.methods, icon: FlaskConical },
+  { to: '/audit', label: 'Auditoría', icon: ScrollText },
   { to: '/system', label: t.nav.system, icon: Activity },
 ] as const;
 

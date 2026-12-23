@@ -136,6 +136,21 @@ func (q *Queries) DeleteBlock(ctx context.Context, arg DeleteBlockParams) error 
 	return err
 }
 
+const deleteCertificateProfile = `-- name: DeleteCertificateProfile :exec
+DELETE FROM metrocal.certificate_profile
+WHERE version_id = $1 AND name = $2
+`
+
+type DeleteCertificateProfileParams struct {
+	VersionID pgtype.UUID
+	Name      string
+}
+
+func (q *Queries) DeleteCertificateProfile(ctx context.Context, arg DeleteCertificateProfileParams) error {
+	_, err := q.db.Exec(ctx, deleteCertificateProfile, arg.VersionID, arg.Name)
+	return err
+}
+
 const deleteFormFieldsBySection = `-- name: DeleteFormFieldsBySection :exec
 DELETE FROM metrocal.form_field WHERE section_id = $1
 `
@@ -159,6 +174,31 @@ type DeleteVariableParams struct {
 func (q *Queries) DeleteVariable(ctx context.Context, arg DeleteVariableParams) error {
 	_, err := q.db.Exec(ctx, deleteVariable, arg.VersionID, arg.BlockName, arg.Key)
 	return err
+}
+
+const getCertificateProfile = `-- name: GetCertificateProfile :one
+SELECT id, version_id, name, title, blocks, created_at, updated_at FROM metrocal.certificate_profile
+WHERE version_id = $1 AND name = $2
+`
+
+type GetCertificateProfileParams struct {
+	VersionID pgtype.UUID
+	Name      string
+}
+
+func (q *Queries) GetCertificateProfile(ctx context.Context, arg GetCertificateProfileParams) (MetrocalCertificateProfile, error) {
+	row := q.db.QueryRow(ctx, getCertificateProfile, arg.VersionID, arg.Name)
+	var i MetrocalCertificateProfile
+	err := row.Scan(
+		&i.ID,
+		&i.VersionID,
+		&i.Name,
+		&i.Title,
+		&i.Blocks,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const getCurrentVersion = `-- name: GetCurrentVersion :one
@@ -307,6 +347,40 @@ func (q *Queries) ListBlocks(ctx context.Context, versionID pgtype.UUID) ([]Metr
 			&i.Description,
 			&i.DisplayOrder,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCertificateProfiles = `-- name: ListCertificateProfiles :many
+SELECT id, version_id, name, title, blocks, created_at, updated_at FROM metrocal.certificate_profile
+WHERE version_id = $1
+ORDER BY name
+`
+
+func (q *Queries) ListCertificateProfiles(ctx context.Context, versionID pgtype.UUID) ([]MetrocalCertificateProfile, error) {
+	rows, err := q.db.Query(ctx, listCertificateProfiles, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MetrocalCertificateProfile{}
+	for rows.Next() {
+		var i MetrocalCertificateProfile
+		if err := rows.Scan(
+			&i.ID,
+			&i.VersionID,
+			&i.Name,
+			&i.Title,
+			&i.Blocks,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -672,6 +746,43 @@ func (q *Queries) UpsertBlock(ctx context.Context, arg UpsertBlockParams) (Metro
 		&i.Description,
 		&i.DisplayOrder,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const upsertCertificateProfile = `-- name: UpsertCertificateProfile :one
+INSERT INTO metrocal.certificate_profile (version_id, name, title, blocks)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (version_id, name) DO UPDATE SET
+    title = EXCLUDED.title,
+    blocks = EXCLUDED.blocks,
+    updated_at = now()
+RETURNING id, version_id, name, title, blocks, created_at, updated_at
+`
+
+type UpsertCertificateProfileParams struct {
+	VersionID pgtype.UUID
+	Name      string
+	Title     string
+	Blocks    []byte
+}
+
+func (q *Queries) UpsertCertificateProfile(ctx context.Context, arg UpsertCertificateProfileParams) (MetrocalCertificateProfile, error) {
+	row := q.db.QueryRow(ctx, upsertCertificateProfile,
+		arg.VersionID,
+		arg.Name,
+		arg.Title,
+		arg.Blocks,
+	)
+	var i MetrocalCertificateProfile
+	err := row.Scan(
+		&i.ID,
+		&i.VersionID,
+		&i.Name,
+		&i.Title,
+		&i.Blocks,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }

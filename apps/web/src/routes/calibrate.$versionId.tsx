@@ -9,6 +9,7 @@ import { definitionQuery } from '@/features/methods/api/methods.queries';
 import { BlockCaptureTable } from '@/features/calibration/components/block-capture-table';
 import { PointResults } from '@/features/calibration/components/point-results';
 import { useDefinitionCapture } from '@/features/calibration/hooks/use-definition-capture';
+import { DynamicForm } from '@/features/forms/components/dynamic-form';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { TraceView } from '@/features/audit/components/trace-view';
 
@@ -49,6 +50,25 @@ function CalibratePage() {
         </p>
       </header>
 
+      {definition.sections.length > 0 ? (
+        // Formulario configurado por el diseñador: se renderiza tal cual.
+        <Card>
+          <CardContent className="pt-6">
+            <DynamicForm
+              sections={definition.sections}
+              scalars={capture.state.scalars}
+              rows={capture.state.rows}
+              onScalar={capture.setScalar}
+              onCell={(block, row, column, value) => capture.setCell(block, row, column, value)}
+              onAddRow={(block) => capture.addRow(block)}
+              onRemoveRow={(block, row) => capture.removeRow(block, row)}
+              disabled={!session.canOperate}
+            />
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {definition.sections.length > 0 ? null : (
       <Card>
         <CardHeader>
           <CardTitle>Instrumento y condiciones</CardTitle>
@@ -82,7 +102,9 @@ function CalibratePage() {
         </CardContent>
       </Card>
 
-      {capture.blocks.map(({ block, columns, fixedGrid }) => (
+      )}
+
+      {definition.sections.length > 0 ? null : capture.blocks.map(({ block, columns, fixedGrid }) => (
         <Card key={block.name}>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">

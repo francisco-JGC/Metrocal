@@ -213,6 +213,16 @@ type MetrocalCertificateDraft struct {
 	CreatedAt  pgtype.Timestamptz
 }
 
+type MetrocalCertificateProfile struct {
+	ID        pgtype.UUID
+	VersionID pgtype.UUID
+	Name      string
+	Title     string
+	Blocks    []byte
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
 type MetrocalFormField struct {
 	ID           pgtype.UUID
 	SectionID    pgtype.UUID

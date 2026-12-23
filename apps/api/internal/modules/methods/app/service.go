@@ -18,6 +18,7 @@ type Service struct {
 	repository domain.Repository
 	sessions   domain.SessionRepository
 	engine     domain.Engine
+	auditor    domain.Auditor
 }
 
 // NewService construye el caso de uso con sus dependencias inyectadas.
@@ -25,8 +26,27 @@ func NewService(
 	repository domain.Repository,
 	sessions domain.SessionRepository,
 	engine domain.Engine,
+	auditor domain.Auditor,
 ) *Service {
-	return &Service{repository: repository, sessions: sessions, engine: engine}
+	return &Service{repository: repository, sessions: sessions, engine: engine, auditor: auditor}
+}
+
+// audit registra la accion en la bitacora append-only. Si el registro falla,
+// la operacion falla: un cambio sin rastro de auditoria no es aceptable en
+// una plataforma metrologica.
+func (s *Service) audit(
+	ctx context.Context, action, resourceType, resourceID string, payload map[string]any,
+) error {
+	err := s.auditor.Record(ctx, domain.AuditEntry{
+		Action:       action,
+		ResourceType: resourceType,
+		ResourceID:   resourceID,
+		Payload:      payload,
+	})
+	if err != nil {
+		return fmt.Errorf("la accion no se completo porque no pudo auditarse: %w", err)
+	}
+	return nil
 }
 
 // ListMethods devuelve el catálogo de métodos.
@@ -48,7 +68,15 @@ func (s *Service) CreateMethod(ctx context.Context, code, name, description stri
 	if existing, err := s.repository.GetMethodByCode(ctx, code); err == nil {
 		return existing, nil
 	}
-	return s.repository.CreateMethod(ctx, code, name, description)
+	method, err := s.repository.CreateMethod(ctx, code, name, description)
+	if err != nil {
+		return domain.Method{}, err
+	}
+	if err := s.audit(ctx, "method.create", "method", method.ID,
+		map[string]any{"code": code, "name": name}); err != nil {
+		return domain.Method{}, err
+	}
+	return method, nil
 }
 
 // ListVersions devuelve las versiones de un método.
@@ -109,7 +137,15 @@ func (s *Service) CreateDraftVersion(
 	if policy == nil {
 		policy = map[string]any{"id": "binary64-sin-redondeo-intermedio-v1"}
 	}
-	return s.repository.CreateVersion(ctx, methodID, label, policy, notes)
+	created, err := s.repository.CreateVersion(ctx, methodID, label, policy, notes)
+	if err != nil {
+		return domain.Version{}, err
+	}
+	if err := s.audit(ctx, "method_version.create", "method_version", created.ID,
+		map[string]any{"method_id": methodID, "label": label}); err != nil {
+		return domain.Version{}, err
+	}
+	return created, nil
 }
 
 // CloneVersion copia una versión completa en un borrador nuevo.
@@ -148,6 +184,10 @@ func (s *Service) CloneVersion(
 			return domain.Version{}, err
 		}
 	}
+	if err := s.audit(ctx, "method_version.clone", "method_version", created.ID,
+		map[string]any{"from_version_id": sourceVersionID, "label": label}); err != nil {
+		return domain.Version{}, err
+	}
 	return created, nil
 }
 
@@ -155,7 +195,15 @@ func (s *Service) CloneVersion(
 func (s *Service) SetVersionStatus(
 	ctx context.Context, versionID string, status domain.VersionStatus, actor string, expected int32,
 ) (domain.Version, error) {
-	return s.repository.SetVersionStatus(ctx, versionID, status, actor, expected)
+	updated, err := s.repository.SetVersionStatus(ctx, versionID, status, actor, expected)
+	if err != nil {
+		return domain.Version{}, err
+	}
+	if err := s.audit(ctx, "method_version.set_status", "method_version", versionID,
+		map[string]any{"after": status}); err != nil {
+		return domain.Version{}, err
+	}
+	return updated, nil
 }
 
 // ListVariables devuelve las variables de una versión.
@@ -190,7 +238,35 @@ func (s *Service) UpsertVariable(
 			"%w: una variable derivada debe declarar fórmula", domain.ErrInvalidKey,
 		)
 	}
-	return s.repository.UpsertVariable(ctx, versionID, variable)
+	// La version anterior se conserva en la bitacora junto a la nueva.
+	var before *domain.Variable
+	if existing, err := s.repository.ListVariables(ctx, versionID); err == nil {
+		for index := range existing {
+			if existing[index].Key == variable.Key && existing[index].BlockName == variable.BlockName {
+				before = &existing[index]
+				break
+			}
+		}
+	}
+	stored, err := s.repository.UpsertVariable(ctx, versionID, variable)
+	if err != nil {
+		return domain.Variable{}, err
+	}
+	action := "variable.create"
+	payload := map[string]any{
+		"version_id": versionID,
+		"block":      stored.BlockName,
+		"key":        stored.Key,
+		"after":      map[string]any{"formula": stored.Formula, "role": stored.Role, "unit": stored.Unit},
+	}
+	if before != nil {
+		action = "variable.update"
+		payload["before"] = map[string]any{"formula": before.Formula, "role": before.Role, "unit": before.Unit}
+	}
+	if err := s.audit(ctx, action, "method_variable", versionID+"/"+qualifiedKey(stored), payload); err != nil {
+		return domain.Variable{}, err
+	}
+	return stored, nil
 }
 
 // DependencyImpact describe a qué afecta tocar una variable.
@@ -289,7 +365,11 @@ func (s *Service) DeleteVariable(ctx context.Context, versionID, blockName, key 
 	if len(impact.UsedBy) > 0 {
 		return fmt.Errorf("%w: %s", domain.ErrVariableInUse, strings.Join(impact.UsedBy, ", "))
 	}
-	return s.repository.DeleteVariable(ctx, versionID, blockName, key)
+	if err := s.repository.DeleteVariable(ctx, versionID, blockName, key); err != nil {
+		return err
+	}
+	return s.audit(ctx, "variable.delete", "method_variable", versionID+"/"+blockName+"/"+key,
+		map[string]any{"version_id": versionID, "block": blockName, "key": key})
 }
 
 // UpsertBlock guarda un bloque repetible de una versión en borrador.
@@ -302,7 +382,61 @@ func (s *Service) UpsertBlock(
 	if err := domain.ValidateVariableKey(block.Name); err != nil {
 		return domain.Block{}, fmt.Errorf("%w: %q", err, block.Name)
 	}
-	return s.repository.UpsertBlock(ctx, versionID, block)
+	stored, err := s.repository.UpsertBlock(ctx, versionID, block)
+	if err != nil {
+		return domain.Block{}, err
+	}
+	if err := s.audit(ctx, "block.upsert", "method_block", versionID+"/"+stored.Name,
+		map[string]any{"version_id": versionID, "after": stored}); err != nil {
+		return domain.Block{}, err
+	}
+	return stored, nil
+}
+
+// DeleteBlock elimina un bloque en borrador si nada depende de sus columnas.
+//
+// La validacion de dependencias es la misma que protege a una variable: si
+// cualquier formula menciona una columna del bloque (calificada o desde el
+// propio bloque), el borrado se rechaza con la lista de dependientes.
+func (s *Service) DeleteBlock(ctx context.Context, versionID, name string) error {
+	if err := s.requireEditable(ctx, versionID); err != nil {
+		return err
+	}
+	variables, err := s.repository.ListVariables(ctx, versionID)
+	if err != nil {
+		return err
+	}
+	blocking := make([]string, 0)
+	columns := make([]domain.Variable, 0)
+	for _, variable := range variables {
+		if variable.BlockName != name {
+			continue
+		}
+		columns = append(columns, variable)
+		impact, err := s.Impact(ctx, versionID, name, variable.Key)
+		if err != nil {
+			return err
+		}
+		for _, user := range impact.UsedBy {
+			// Las dependencias internas del propio bloque desaparecen con el.
+			if !strings.HasPrefix(user, name+"__") && !slices.Contains(blocking, user) {
+				blocking = append(blocking, user)
+			}
+		}
+	}
+	if len(blocking) > 0 {
+		return fmt.Errorf("%w: %s", domain.ErrVariableInUse, strings.Join(blocking, ", "))
+	}
+	for _, column := range columns {
+		if err := s.repository.DeleteVariable(ctx, versionID, name, column.Key); err != nil {
+			return err
+		}
+	}
+	if err := s.repository.DeleteBlock(ctx, versionID, name); err != nil {
+		return err
+	}
+	return s.audit(ctx, "block.delete", "method_block", versionID+"/"+name,
+		map[string]any{"version_id": versionID, "columns_deleted": len(columns)})
 }
 
 // UpsertReferenceTable guarda una tabla de referencia.
@@ -312,7 +446,21 @@ func (s *Service) UpsertReferenceTable(
 	if err := s.requireEditable(ctx, versionID); err != nil {
 		return domain.ReferenceTable{}, err
 	}
-	return s.repository.UpsertReferenceTable(ctx, versionID, table)
+	stored, err := s.repository.UpsertReferenceTable(ctx, versionID, table)
+	if err != nil {
+		return domain.ReferenceTable{}, err
+	}
+	// Las filas pueden ser miles: la bitacora guarda identidad y tamano.
+	if err := s.audit(ctx, "reference_table.upsert", "reference_table", versionID+"/"+stored.Name,
+		map[string]any{
+			"version_id":    versionID,
+			"table_version": stored.TableVersion,
+			"columns":       len(stored.Columns),
+			"rows":          len(stored.Rows),
+		}); err != nil {
+		return domain.ReferenceTable{}, err
+	}
+	return stored, nil
 }
 
 // UpsertSection guarda una sección del formulario de captura.
@@ -322,10 +470,108 @@ func (s *Service) UpsertSection(
 	if err := s.requireEditable(ctx, versionID); err != nil {
 		return domain.FormSection{}, err
 	}
-	return s.repository.UpsertSection(ctx, versionID, section)
+	stored, err := s.repository.UpsertSection(ctx, versionID, section)
+	if err != nil {
+		return domain.FormSection{}, err
+	}
+	if err := s.audit(ctx, "form_section.upsert", "form_section", versionID+"/"+stored.Key,
+		map[string]any{"version_id": versionID, "after": stored}); err != nil {
+		return domain.FormSection{}, err
+	}
+	return stored, nil
 }
 
 // Validate compila la definición en el motor sin ejecutarla.
+// PreviewFormula evalua una formula con datos de ejemplo SIN persistir nada.
+//
+// La formula se evalua dentro de la definicion real de la version (puede
+// referenciar sus variables y tablas): se añade como una variable temporal de
+// resultado y se ejecuta el metodo completo con las entradas de ejemplo. El
+// nombre temporal no puede existir en la definicion.
+func (s *Service) PreviewFormula(
+	ctx context.Context, versionID, formula, baseRunID string,
+	inputs map[string]domain.EngineValue,
+) (map[string]any, error) {
+	definition, err := s.GetDefinition(ctx, versionID)
+	if err != nil {
+		return nil, err
+	}
+	// Con una ejecucion base, sus entradas son el contexto y las del usuario
+	// las sobreescriben: la formula se prueba sobre datos reales completos.
+	if baseRunID != "" {
+		base, err := s.sessions.GetRun(ctx, baseRunID)
+		if err != nil {
+			return nil, err
+		}
+		merged := make(map[string]domain.EngineValue, len(base.Inputs)+len(inputs))
+		for key, value := range base.Inputs {
+			merged[key] = value
+		}
+		for key, value := range inputs {
+			merged[key] = value
+		}
+		inputs = merged
+	}
+	const previewKey = "vista_previa_tmp"
+	for _, variable := range definition.Variables {
+		if variable.Key == previewKey {
+			return nil, fmt.Errorf("%w: el nombre %q esta reservado", domain.ErrInvalidKey, previewKey)
+		}
+	}
+	definition.Variables = append(definition.Variables, domain.Variable{
+		Key:             previewKey,
+		Role:            domain.RoleResult,
+		DataType:        domain.TypeNumber,
+		Formula:         formula,
+		PendingApproval: true,
+	})
+	// La vista previa es exploratoria: las columnas de bloque que no se
+	// aporten se rellenan con ausentes hasta la cuadricula minima, igual que
+	// las filas vacias de la hoja original. Nada se persiste.
+	if inputs == nil {
+		inputs = map[string]domain.EngineValue{}
+	}
+	for _, block := range definition.Blocks {
+		for _, variable := range definition.Variables {
+			if variable.BlockName != block.Name || variable.Role != domain.RoleInput {
+				continue
+			}
+			qualified := block.Name + "__" + variable.Key
+			if _, provided := inputs[qualified]; provided {
+				continue
+			}
+			cells := make([]domain.EngineValue, block.MinRows)
+			for index := range cells {
+				cells[index] = domain.EngineValue{Kind: "missing"}
+			}
+			inputs[qualified] = domain.EngineValue{Kind: "array", Value: cells}
+		}
+	}
+	result, err := s.engine.Evaluate(ctx, definition, inputs, "vista-previa")
+	if err != nil {
+		return nil, err
+	}
+	response := map[string]any{"status": result.Status}
+	if result.Status != "ok" {
+		response["error_detail"] = result.ErrorDetail
+		return response, nil
+	}
+	if value, found := result.Results[previewKey]; found {
+		response["value"] = value
+	} else if value, found := result.Intermediate[previewKey]; found {
+		response["value"] = value
+	}
+	// Solo las advertencias de la formula en prueba interesan aqui.
+	warnings := make([]map[string]any, 0)
+	for _, warning := range result.Warnings {
+		if context, _ := warning["context"].(string); strings.Contains(context, previewKey) {
+			warnings = append(warnings, warning)
+		}
+	}
+	response["warnings"] = warnings
+	return response, nil
+}
+
 func (s *Service) Validate(ctx context.Context, versionID string) (map[string]any, error) {
 	definition, err := s.GetDefinition(ctx, versionID)
 	if err != nil {
@@ -364,7 +610,22 @@ func (s *Service) ListSessions(ctx context.Context, limit, offset int32) ([]doma
 func (s *Service) SaveInputs(
 	ctx context.Context, sessionID string, inputs map[string]domain.EngineValue,
 ) (domain.Session, error) {
-	return s.sessions.SaveInputs(ctx, sessionID, inputs, "captured")
+	session, err := s.sessions.SaveInputs(ctx, sessionID, inputs, "captured")
+	if err != nil {
+		return domain.Session{}, err
+	}
+	// Las mediciones completas viven en la sesion; la bitacora registra que
+	// campos cambiaron y cuantos, sin duplicar los valores.
+	keys := make([]string, 0, len(inputs))
+	for key := range inputs {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	if err := s.audit(ctx, "session.save_inputs", "calibration_session", sessionID,
+		map[string]any{"fields": keys, "count": len(keys)}); err != nil {
+		return domain.Session{}, err
+	}
+	return session, nil
 }
 
 // ExecuteOptions configura una ejecución.
@@ -440,6 +701,13 @@ func (s *Service) Execute(ctx context.Context, options ExecuteOptions) (domain.R
 		if _, err := s.sessions.SaveInputs(ctx, options.SessionID, inputs, "calculated"); err != nil {
 			return stored, err
 		}
+	}
+	if err := s.audit(ctx, "run.execute", "calibration_run", stored.ID, map[string]any{
+		"version_id": stored.VersionID,
+		"session_id": options.SessionID,
+		"status":     stored.Status,
+	}); err != nil {
+		return stored, err
 	}
 	return stored, nil
 }
@@ -531,7 +799,110 @@ func (s *Service) FunctionCatalog(ctx context.Context) ([]map[string]any, error)
 //
 // Siempre lleva la advertencia de borrador: ningún método está aprobado, de
 // modo que la plataforma no puede emitir un certificado oficial.
-func (s *Service) CertificateHTML(ctx context.Context, runID string) (string, error) {
+// UpsertCertificateProfile guarda un perfil de certificado (configuracion
+// versionada) de una version en borrador.
+func (s *Service) UpsertCertificateProfile(
+	ctx context.Context, versionID string, profile domain.CertificateProfile,
+) (domain.CertificateProfile, error) {
+	if err := s.requireEditable(ctx, versionID); err != nil {
+		return domain.CertificateProfile{}, err
+	}
+	if strings.TrimSpace(profile.Name) == "" {
+		return domain.CertificateProfile{}, fmt.Errorf(
+			"%w: el perfil necesita nombre", domain.ErrInvalidKey)
+	}
+	stored, err := s.repository.UpsertCertificateProfile(ctx, versionID, profile)
+	if err != nil {
+		return domain.CertificateProfile{}, err
+	}
+	if err := s.audit(ctx, "certificate_profile.upsert", "certificate_profile",
+		versionID+"/"+stored.Name,
+		map[string]any{"version_id": versionID, "blocks": len(stored.Blocks)}); err != nil {
+		return domain.CertificateProfile{}, err
+	}
+	return stored, nil
+}
+
+// ListCertificateProfiles enumera los perfiles de una version.
+func (s *Service) ListCertificateProfiles(
+	ctx context.Context, versionID string,
+) ([]domain.CertificateProfile, error) {
+	return s.repository.ListCertificateProfiles(ctx, versionID)
+}
+
+// ExportRun produce el paquete reproducible para contrastar una ejecucion
+// contra el libro original recalculado: cada valor con su variable, su papel,
+// su unidad y la coordenada original de la que procede la regla. No afirma
+// equivalencia: es la mitad de la comparacion que corresponde al motor.
+func (s *Service) ExportRun(ctx context.Context, runID string) (map[string]any, error) {
+	run, err := s.sessions.GetRun(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	definition, err := s.GetDefinition(ctx, run.VersionID)
+	if err != nil {
+		return nil, err
+	}
+	type exportedValue struct {
+		Key     string             `json:"key"`
+		Block   string             `json:"block,omitempty"`
+		Role    string             `json:"role"`
+		Unit    string             `json:"unit,omitempty"`
+		Sheet   string             `json:"sheet,omitempty"`
+		Cell    string             `json:"cell,omitempty"`
+		Value   domain.EngineValue `json:"value"`
+		Formula string             `json:"formula,omitempty"`
+		Pending bool               `json:"pending_approval"`
+	}
+	values := make([]exportedValue, 0, len(definition.Variables))
+	for _, variable := range definition.Variables {
+		key := qualifiedKey(variable)
+		held, found := run.Intermediate[key]
+		if !found {
+			held, found = run.Results[key]
+		}
+		if !found {
+			held, found = run.Inputs[key]
+		}
+		if !found {
+			continue
+		}
+		exported := exportedValue{
+			Key:     key,
+			Block:   variable.BlockName,
+			Role:    string(variable.Role),
+			Unit:    variable.Unit,
+			Value:   held,
+			Formula: variable.Formula,
+			Pending: variable.PendingApproval,
+		}
+		if variable.Provenance != nil {
+			exported.Sheet = variable.Provenance.Sheet
+			exported.Cell = variable.Provenance.Cell
+		}
+		values = append(values, exported)
+	}
+	return map[string]any{
+		"schema": "metrocal/run-export/1",
+		"statement": "Exportacion para contraste contra el libro original " +
+			"recalculado. NO constituye una afirmacion de equivalencia.",
+		"run_id":         run.ID,
+		"status":         run.Status,
+		"executed_at":    run.CreatedAt,
+		"method_code":    definition.Method.Code,
+		"version_id":     run.VersionID,
+		"version_label":  definition.Version.Label,
+		"numeric_policy": definition.Version.NumericPolicy,
+		"engine_versions": map[string]string{
+			"engine":    run.EngineVersion,
+			"core":      run.CoreVersion,
+			"functions": run.FunctionsVersion,
+		},
+		"values": values,
+	}, nil
+}
+
+func (s *Service) CertificateHTML(ctx context.Context, runID, profileName string) (string, error) {
 	run, err := s.sessions.GetRun(ctx, runID)
 	if err != nil {
 		return "", err
@@ -547,6 +918,18 @@ func (s *Service) CertificateHTML(ctx context.Context, runID string) (string, er
 			session = &found
 		}
 	}
+	// Con perfil configurado, el documento se construye desde sus bloques;
+	// sin perfil, con la presentacion generica. En ambos casos la marca de
+	// BORRADOR es obligatoria y la pone el renderizador, no el perfil.
+	if profileName != "" {
+		profile, err := s.repository.GetCertificateProfile(ctx, run.VersionID, profileName)
+		if err != nil {
+			return "", err
+		}
+		return certificate.RenderProfileString(
+			certificate.BuildProfile(run, definition, session, profile),
+		)
+	}
 	return certificate.RenderString(certificate.Build(run, definition, session))
 }
 
@@ -560,13 +943,21 @@ func (s *Service) RegisterCertificateDraft(
 	if _, err := s.sessions.GetRun(ctx, runID); err != nil {
 		return domain.CertificateDraft{}, err
 	}
-	return s.sessions.CreateCertificateDraft(ctx, domain.CertificateDraft{
+	draft, err := s.sessions.CreateCertificateDraft(ctx, domain.CertificateDraft{
 		RunID:      runID,
 		Profile:    profile,
 		PDFSHA256:  sha256,
 		PDFBytes:   size,
 		StorageKey: storageKey,
 	})
+	if err != nil {
+		return domain.CertificateDraft{}, err
+	}
+	if err := s.audit(ctx, "certificate_draft.register", "certificate_draft", draft.ID,
+		map[string]any{"run_id": runID, "profile": profile, "pdf_sha256": sha256}); err != nil {
+		return domain.CertificateDraft{}, err
+	}
+	return draft, nil
 }
 
 // ListCertificateDrafts devuelve los borradores de una ejecución.

@@ -20,9 +20,11 @@ type Querier interface {
 	CreateUser(ctx context.Context, arg CreateUserParams) (MetrocalUserAccount, error)
 	CreateVersion(ctx context.Context, arg CreateVersionParams) (MetrocalMethodVersion, error)
 	DeleteBlock(ctx context.Context, arg DeleteBlockParams) error
+	DeleteCertificateProfile(ctx context.Context, arg DeleteCertificateProfileParams) error
 	DeleteFormFieldsBySection(ctx context.Context, sectionID pgtype.UUID) error
 	DeleteVariable(ctx context.Context, arg DeleteVariableParams) error
 	GetCertificateDraft(ctx context.Context, id pgtype.UUID) (MetrocalCertificateDraft, error)
+	GetCertificateProfile(ctx context.Context, arg GetCertificateProfileParams) (MetrocalCertificateProfile, error)
 	GetCurrentVersion(ctx context.Context, code string) (MetrocalMethodVersion, error)
 	// Devuelve el hash del ultimo evento registrado, base del encadenamiento.
 	GetLastAuditHash(ctx context.Context) ([]byte, error)
@@ -40,9 +42,12 @@ type Querier interface {
 	ListAuditEventsByResource(ctx context.Context, arg ListAuditEventsByResourceParams) ([]MetrocalAuditEvent, error)
 	ListBlocks(ctx context.Context, versionID pgtype.UUID) ([]MetrocalMethodBlock, error)
 	ListCertificateDraftsByRun(ctx context.Context, runID pgtype.UUID) ([]MetrocalCertificateDraft, error)
+	ListCertificateProfiles(ctx context.Context, versionID pgtype.UUID) ([]MetrocalCertificateProfile, error)
 	ListFormFieldsByVersion(ctx context.Context, versionID pgtype.UUID) ([]MetrocalFormField, error)
 	ListFormSections(ctx context.Context, versionID pgtype.UUID) ([]MetrocalFormSection, error)
 	ListMethods(ctx context.Context) ([]MetrocalCalibrationMethod, error)
+	// Ultimos eventos de toda la plataforma, para el panel de auditoria.
+	ListRecentAuditEvents(ctx context.Context, arg ListRecentAuditEventsParams) ([]MetrocalAuditEvent, error)
 	ListReferenceTables(ctx context.Context, versionID pgtype.UUID) ([]MetrocalReferenceTable, error)
 	ListRunsBySession(ctx context.Context, sessionID pgtype.UUID) ([]MetrocalCalculationRun, error)
 	ListRunsByVersion(ctx context.Context, arg ListRunsByVersionParams) ([]MetrocalCalculationRun, error)
@@ -56,6 +61,7 @@ type Querier interface {
 	// aprobada; aqui solo se avanza de estado.
 	UpdateVersionStatus(ctx context.Context, arg UpdateVersionStatusParams) (MetrocalMethodVersion, error)
 	UpsertBlock(ctx context.Context, arg UpsertBlockParams) (MetrocalMethodBlock, error)
+	UpsertCertificateProfile(ctx context.Context, arg UpsertCertificateProfileParams) (MetrocalCertificateProfile, error)
 	UpsertFormSection(ctx context.Context, arg UpsertFormSectionParams) (MetrocalFormSection, error)
 	UpsertReferenceTable(ctx context.Context, arg UpsertReferenceTableParams) (MetrocalReferenceTable, error)
 	UpsertVariable(ctx context.Context, arg UpsertVariableParams) (MetrocalMethodVariable, error)

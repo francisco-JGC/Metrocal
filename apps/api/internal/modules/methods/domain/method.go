@@ -216,6 +216,10 @@ type Repository interface {
 	ListVariables(ctx context.Context, versionID string) ([]Variable, error)
 	UpsertVariable(ctx context.Context, versionID string, variable Variable) (Variable, error)
 	DeleteVariable(ctx context.Context, versionID, blockName, key string) error
+	DeleteBlock(ctx context.Context, versionID, name string) error
+	UpsertCertificateProfile(ctx context.Context, versionID string, profile CertificateProfile) (CertificateProfile, error)
+	ListCertificateProfiles(ctx context.Context, versionID string) ([]CertificateProfile, error)
+	GetCertificateProfile(ctx context.Context, versionID, name string) (CertificateProfile, error)
 
 	ListReferenceTables(ctx context.Context, versionID string) ([]ReferenceTable, error)
 	UpsertReferenceTable(ctx context.Context, versionID string, table ReferenceTable) (ReferenceTable, error)
@@ -225,6 +229,57 @@ type Repository interface {
 
 	ListSections(ctx context.Context, versionID string) ([]FormSection, error)
 	UpsertSection(ctx context.Context, versionID string, section FormSection) (FormSection, error)
+}
+
+// CertificateBlock es un bloque de presentacion de un perfil de certificado.
+//
+// `type` decide como se interpreta: header, lab_info, instrument, text,
+// variables (lista etiqueta-variable), results_table (todas las variables de
+// resultado), points_table (tabla por punto del metodo), note y footer.
+type CertificateBlock struct {
+	Type  string `json:"type"`
+	Title string `json:"title,omitempty"`
+	Text  string `json:"text,omitempty"`
+	// Variables a imprimir: etiqueta, clave y formato numerico.
+	Fields []CertificateField `json:"fields,omitempty"`
+	// Visibilidad condicional: la variable debe valer `equals`.
+	VisibleIfVariable string `json:"visible_if_variable,omitempty"`
+	VisibleIfEquals   string `json:"visible_if_equals,omitempty"`
+}
+
+// CertificateField vincula una variable del motor a una celda del documento.
+type CertificateField struct {
+	Label    string `json:"label"`
+	Variable string `json:"variable"`
+	// Decimales de presentacion; nil conserva el valor sin redondear. El
+	// redondeo es SOLO de presentacion: el valor persistido no se toca.
+	Decimals *int32 `json:"decimals,omitempty"`
+	Unit     string `json:"unit,omitempty"`
+}
+
+// CertificateProfile es la configuracion versionada de un certificado.
+type CertificateProfile struct {
+	ID        string             `json:"id,omitempty"`
+	VersionID string             `json:"version_id,omitempty"`
+	Name      string             `json:"name"`
+	Title     string             `json:"title,omitempty"`
+	Blocks    []CertificateBlock `json:"blocks"`
+}
+
+// AuditEntry es una accion auditable sobre la configuracion o los datos.
+type AuditEntry struct {
+	// Action en forma `recurso.verbo`, por ejemplo `variable.update`.
+	Action       string
+	ResourceType string
+	ResourceID   string
+	// Payload estructurado: version anterior, nueva y cambios. Sin secretos.
+	Payload map[string]any
+}
+
+// Auditor registra acciones en la bitacora append-only. La identidad del
+// actor la resuelve la infraestructura desde la sesion autenticada.
+type Auditor interface {
+	Record(ctx context.Context, entry AuditEntry) error
 }
 
 // EngineValue es un valor etiquetado tal como lo entiende el motor.

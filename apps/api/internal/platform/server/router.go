@@ -12,15 +12,20 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	auditloghttp "github.com/metrocal/platform/apps/api/internal/modules/auditlog/adapter/httpadapter"
+	auditlogpg "github.com/metrocal/platform/apps/api/internal/modules/auditlog/adapter/postgresadapter"
+	auditlogapp "github.com/metrocal/platform/apps/api/internal/modules/auditlog/app"
 	authhttp "github.com/metrocal/platform/apps/api/internal/modules/auth/adapter/httpadapter"
 	authpg "github.com/metrocal/platform/apps/api/internal/modules/auth/adapter/postgresadapter"
 	authapp "github.com/metrocal/platform/apps/api/internal/modules/auth/app"
 	healthhttp "github.com/metrocal/platform/apps/api/internal/modules/health/adapter/httpadapter"
 	healthapp "github.com/metrocal/platform/apps/api/internal/modules/health/app"
+	methodsaudit "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/auditadapter"
 	methodsengine "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/engineadapter"
 	methodshttp "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/httpadapter"
 	methodspg "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/postgresadapter"
 	methodsapp "github.com/metrocal/platform/apps/api/internal/modules/methods/app"
+	"github.com/metrocal/platform/apps/api/internal/platform/audit"
 	"github.com/metrocal/platform/apps/api/internal/platform/config"
 	"github.com/metrocal/platform/apps/api/internal/platform/engine"
 	"github.com/metrocal/platform/apps/api/internal/platform/httpx"
@@ -68,10 +73,13 @@ func NewRouter(deps Dependencies) http.Handler {
 		repository,
 		repository,
 		methodsengine.NewAdapter(deps.Engine),
+		methodsaudit.NewAuditor(audit.NewRecorder(deps.Pool)),
 	)
 	r.Group(func(r chi.Router) {
 		r.Use(authHandler.Middleware)
 		methodshttp.NewHandler(methodsService).Routes(r)
+		// Bitacora de auditoria: lectura para cualquier rol autenticado.
+		auditloghttp.NewHandler(auditlogapp.NewService(auditlogpg.NewReader(deps.Pool))).Routes(r)
 	})
 
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
