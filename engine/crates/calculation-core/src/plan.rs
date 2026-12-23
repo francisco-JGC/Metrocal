@@ -168,7 +168,17 @@ impl CompiledMethod {
                 });
             }
 
-            let own_columns: Vec<&str> = block.columns.iter().map(|c| c.name.as_str()).collect();
+            let mut own_columns: Vec<&str> =
+                block.columns.iter().map(|c| c.name.as_str()).collect();
+            // `fila_actual` es un nombre reservado del contexto de fila.
+            if own_columns.contains(&"fila_actual") {
+                errors.push(DefinitionError::InvalidIdentifier {
+                    name: qualified_name(&block.name, "fila_actual"),
+                    reason: "`fila_actual` esta reservado: es la posicion de la fila".to_owned(),
+                });
+                continue;
+            }
+            own_columns.push("fila_actual");
 
             for column in &block.columns {
                 if let Some(mut step) = compile_variable(
@@ -186,6 +196,7 @@ impl CompiledMethod {
                     step.dependencies = step
                         .dependencies
                         .iter()
+                        .filter(|dep| dep.as_str() != "fila_actual")
                         .map(|dep| {
                             if own_columns.contains(&dep.as_str()) {
                                 qualified_name(&block.name, dep)

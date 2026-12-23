@@ -12,6 +12,9 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	authhttp "github.com/metrocal/platform/apps/api/internal/modules/auth/adapter/httpadapter"
+	authpg "github.com/metrocal/platform/apps/api/internal/modules/auth/adapter/postgresadapter"
+	authapp "github.com/metrocal/platform/apps/api/internal/modules/auth/app"
 	healthhttp "github.com/metrocal/platform/apps/api/internal/modules/health/adapter/httpadapter"
 	healthapp "github.com/metrocal/platform/apps/api/internal/modules/health/app"
 	methodsengine "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/engineadapter"
@@ -53,14 +56,23 @@ func NewRouter(deps Dependencies) http.Handler {
 	)
 	healthhttp.NewHandler(healthService).Routes(r)
 
-	// Configuración y ejecución de métodos de calibración.
+	// Autenticacion y autorizacion por roles.
+	authService := authapp.NewService(authpg.NewRepository(deps.Pool), deps.Config.Session.SigningKey)
+	authHandler := authhttp.NewHandler(authService, deps.Config.Session.CookieSecure)
+	authHandler.Routes(r)
+
+	// Configuración y ejecución de métodos de calibración, protegidas por
+	// sesion y rol: lectura para todos los roles, escritura segun politica.
 	repository := methodspg.NewRepository(deps.Pool)
 	methodsService := methodsapp.NewService(
 		repository,
 		repository,
 		methodsengine.NewAdapter(deps.Engine),
 	)
-	methodshttp.NewHandler(methodsService).Routes(r)
+	r.Group(func(r chi.Router) {
+		r.Use(authHandler.Middleware)
+		methodshttp.NewHandler(methodsService).Routes(r)
+	})
 
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		httpx.WriteProblem(w, req, http.StatusNotFound, "no_encontrado", "la ruta solicitada no existe")

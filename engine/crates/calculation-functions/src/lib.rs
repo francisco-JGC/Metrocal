@@ -117,6 +117,18 @@ const SIGNATURES: &[FunctionSignature] = &[
         description: "desviacion estandar poblacional (divisor n)",
     },
     FunctionSignature {
+        name: "elegir",
+        min_args: 2,
+        max_args: None,
+        description: "selecciona la opcion n-esima (indice 1); CHOOSE de Excel",
+    },
+    FunctionSignature {
+        name: "buscar_serie",
+        min_args: 3,
+        max_args: Some(3),
+        description: "busqueda exacta de una clave en una serie, devuelve el valor paralelo",
+    },
+    FunctionSignature {
         name: "redondear",
         min_args: 2,
         max_args: Some(2),
@@ -289,6 +301,8 @@ impl FunctionRegistry for StandardFunctions {
             "buscar_v" | "coincidir" | "indice" | "columna" => table_function(name, args, call),
             "excluir" => excluir(args, context),
             "elemento" => elemento(args, context),
+            "elegir" => elegir(args, context),
+            "buscar_serie" => buscar_serie(args, context),
             "contar_si" => contar_si(args, context),
             "concatenar" => Ok(Value::Text(concatenar(args))),
             "texto_fijo" => texto_fijo(args, context),
@@ -307,7 +321,26 @@ impl FunctionRegistry for StandardFunctions {
 }
 
 fn numeric_function(name: &str, args: &[Value], context: &str) -> Result<Value, EvaluationError> {
-    let series = flatten_numbers(name, args, context)?;
+    // Las agregaciones reproducen a SUM/COUNT/AVERAGE... de Excel sobre
+    // rangos: el texto y los logicos dentro de una serie se ignoran (una
+    // formula de columna que produce "" no contamina la suma del punto).
+    // Fuera de una serie el tipado sigue siendo estricto.
+    let lenient = matches!(
+        name,
+        "suma"
+            | "cuenta"
+            | "promedio"
+            | "maximo"
+            | "minimo"
+            | "suma_cuadrados"
+            | "desv_est_muestral"
+            | "desv_est_poblacional"
+    );
+    let series = if lenient {
+        flatten_numbers_lenient(name, args, context)?
+    } else {
+        flatten_numbers(name, args, context)?
+    };
 
     let value = match name {
         "abs" => single(name, &series, context)?.abs(),
@@ -459,6 +492,114 @@ fn standard_deviation(
         .fold(0.0, |acc, x| acc + (x - mean) * (x - mean));
     let divisor = n - delta_degrees_of_freedom as f64;
     Ok((sum_squares / divisor).sqrt())
+}
+
+/// `elegir(indice, opcion_1, ..., opcion_n)`: CHOOSE de Excel.
+///
+/// El indice es 1-based y se trunca como hace Excel. Un indice fuera del
+/// rango de opciones es un error de dominio (en Excel, `#VALUE!`), capturable
+/// con `si_error`. Todas las opciones se evaluan antes de elegir: a
+/// diferencia de Excel, esta funcion no es perezosa.
+fn elegir(args: &[Value], context: &str) -> Result<Value, EvaluationError> {
+    let index = match args.first() {
+        Some(Value::Number(n)) => *n,
+        other => {
+            return Err(EvaluationError::TypeMismatch {
+                context: context.to_owned(),
+                expected: "numero como indice de `elegir`".to_owned(),
+                received: other.map_or("nada", |v| v.type_name()).to_owned(),
+            });
+        }
+    };
+    let position = index.trunc();
+    if position < 1.0 || position as usize >= args.len() {
+        return Err(domain(
+            context,
+            "elegir",
+            &format!(
+                "el indice {index} esta fuera del rango de {} opciones",
+                args.len() - 1
+            ),
+        ));
+    }
+    args.get(position as usize).cloned().ok_or_else(|| {
+        domain(
+            context,
+            "elegir",
+            "el indice quedo fuera de rango tras la validacion",
+        )
+    })
+}
+
+/// `buscar_serie(clave, claves, valores)`: busqueda exacta sobre series.
+///
+/// Equivale a un VLOOKUP exacto cuyo rango es una tabla *derivada* (columnas
+/// de bloque calculadas). Devuelve el valor de `valores` en la posicion de la
+/// primera coincidencia de `clave` dentro de `claves`; si la clave no existe,
+/// devuelve `no_aplicable`, igual que `buscar_v`.
+fn buscar_serie(args: &[Value], context: &str) -> Result<Value, EvaluationError> {
+    let (Some(key), Some(Value::Array(keys)), Some(Value::Array(values))) =
+        (args.first(), args.get(1), args.get(2))
+    else {
+        return Err(EvaluationError::TypeMismatch {
+            context: context.to_owned(),
+            expected: "clave, serie de claves y serie de valores para `buscar_serie`".to_owned(),
+            received: args
+                .iter()
+                .map(Value::type_name)
+                .collect::<Vec<_>>()
+                .join(", "),
+        });
+    };
+    if keys.len() != values.len() {
+        return Err(domain(
+            context,
+            "buscar_serie",
+            &format!(
+                "las series deben medir lo mismo: {} claves frente a {} valores",
+                keys.len(),
+                values.len()
+            ),
+        ));
+    }
+    let haystack: Vec<&Value> = keys.iter().collect();
+    match exact_position(&haystack, key) {
+        None => Ok(Value::NotApplicable),
+        Some(position) => Ok(values.get(position - 1).cloned().unwrap_or(Value::Missing)),
+    }
+}
+
+/// Aplana series ignorando texto y logicos, como las agregaciones de Excel
+/// sobre rangos. Los huecos (`ausente`/`no_aplicable`) tampoco cuentan.
+fn flatten_numbers_lenient(
+    name: &str,
+    args: &[Value],
+    context: &str,
+) -> Result<Vec<f64>, EvaluationError> {
+    let mut out = Vec::with_capacity(args.len());
+    for arg in args {
+        match arg {
+            Value::Number(n) => out.push(*n),
+            Value::Array(items) => {
+                for item in items {
+                    if let Value::Number(n) = item {
+                        out.push(*n);
+                    }
+                    // Texto, logicos y huecos se ignoran, como hace Excel con
+                    // SUM/COUNT/AVERAGE sobre un rango.
+                }
+            }
+            other if other.is_absent() => {}
+            other => {
+                return Err(EvaluationError::TypeMismatch {
+                    context: context.to_owned(),
+                    expected: format!("numero o serie para `{name}`"),
+                    received: other.type_name().to_owned(),
+                });
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn flatten_numbers(name: &str, args: &[Value], context: &str) -> Result<Vec<f64>, EvaluationError> {
@@ -633,8 +774,10 @@ enum SearchMode {
 
 /// Interpreta el argumento de modo de `buscar_v` y `coincidir`.
 ///
-/// Por compatibilidad admite un booleano (`verdadero` = exacta, `falso` =
-/// aproximada ascendente, el criterio de Excel) o un texto explicito.
+/// Admite un booleano (`verdadero` = exacta, `falso` = aproximada
+/// ascendente; OJO: es el criterio inverso al `range_lookup` de Excel, por
+/// legibilidad para el metrologo) o un texto explicito, que es la forma
+/// que emite el traductor y la recomendada.
 fn search_mode(
     value: Option<&Value>,
     context: &str,
@@ -791,15 +934,19 @@ fn table_function(
             let column = args.get(2).map_or(Ok(1), |_| {
                 positive_index(args.get(2), context, name, "columna")
             })?;
-            let exact = args.get(3).and_then(Value::as_boolean).unwrap_or(true);
+            let mode = search_mode(args.get(3), context, name)?;
             let key = args
                 .first()
                 .ok_or_else(|| domain(context, name, "falta la clave de busqueda"))?;
             let values = table.column(column);
-            let position = if exact {
-                exact_position(&values, key)
-            } else {
-                approximate_position(&values, key, &table_id, context, name)?
+            let position = match mode {
+                SearchMode::Exact => exact_position(&values, key),
+                SearchMode::Ascending => {
+                    approximate_position(&values, key, &table_id, context, name)?
+                }
+                SearchMode::Descending => {
+                    descending_position(&values, key, &table_id, context, name)?
+                }
             };
             match position {
                 None => Ok(Value::NotApplicable),
@@ -1022,6 +1169,78 @@ mod tests {
 
     fn numbers(values: &[f64]) -> Vec<Value> {
         values.iter().map(|v| Value::Number(*v)).collect()
+    }
+
+    #[test]
+    fn elegir_selects_the_nth_option_one_based() {
+        let args = vec![
+            Value::Number(2.0),
+            Value::Text("a".into()),
+            Value::Text("b".into()),
+            Value::Text("c".into()),
+        ];
+        assert_eq!(call("elegir", &args), Ok(Value::Text("b".into())));
+        // El indice se trunca, como en Excel.
+        let fractional = vec![Value::Number(2.9), Value::Number(10.0), Value::Number(20.0)];
+        assert_eq!(call("elegir", &fractional), Ok(Value::Number(20.0)));
+        // Fuera de rango: error de dominio capturable con `si_error`.
+        let out = vec![Value::Number(4.0), Value::Number(1.0)];
+        assert!(call("elegir", &out).is_err());
+    }
+
+    #[test]
+    fn buscar_serie_finds_by_exact_key_over_parallel_series() {
+        let keys = Value::Array(vec![
+            Value::Text("P-001".into()),
+            Value::Text("P-002".into()),
+            Value::Text("P-003".into()),
+        ]);
+        let values = Value::Array(vec![
+            Value::Number(100.0),
+            Value::Number(200.0),
+            Value::Number(500.0),
+        ]);
+        assert_eq!(
+            call(
+                "buscar_serie",
+                &[Value::Text("P-002".into()), keys.clone(), values.clone()]
+            ),
+            Ok(Value::Number(200.0))
+        );
+        // Clave inexistente: no aplicable, igual que `buscar_v`.
+        assert_eq!(
+            call(
+                "buscar_serie",
+                &[Value::Text("P-999".into()), keys.clone(), values.clone()]
+            ),
+            Ok(Value::NotApplicable)
+        );
+        // Series de distinta longitud: error de dominio.
+        let short = Value::Array(vec![Value::Number(1.0)]);
+        assert!(call("buscar_serie", &[Value::Text("P-001".into()), keys, short]).is_err());
+    }
+
+    #[test]
+    fn aggregations_ignore_text_inside_series_like_excel_ranges() {
+        // Una columna calculada puede producir "" (texto) en filas sin dato:
+        // SUM/COUNT de Excel las ignoran dentro de un rango.
+        let serie = Value::Array(vec![
+            Value::Number(100.0),
+            Value::Text(String::new()),
+            Value::Number(200.0),
+            Value::Missing,
+        ]);
+        assert_eq!(
+            call("suma", std::slice::from_ref(&serie)),
+            Ok(Value::Number(300.0))
+        );
+        assert_eq!(
+            call("cuenta", std::slice::from_ref(&serie)),
+            Ok(Value::Number(2.0))
+        );
+        assert_eq!(call("promedio", &[serie]), Ok(Value::Number(150.0)));
+        // Fuera de una serie el texto sigue siendo un error de tipos.
+        assert!(call("suma", &[Value::Text("x".into())]).is_err());
     }
 
     #[test]

@@ -297,3 +297,14 @@ type MetrocalReferenceTable struct {
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
 }
+
+type MetrocalUserAccount struct {
+	ID           pgtype.UUID
+	Email        string
+	DisplayName  string
+	PasswordHash string
+	Role         string
+	Active       bool
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}

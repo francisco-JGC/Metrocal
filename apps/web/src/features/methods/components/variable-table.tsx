@@ -1,5 +1,6 @@
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { engineKey } from '../api/engine-values';
 import type { Variable, VariableRole } from '../api/types';
 
 /** Etiqueta legible de cada papel. */
@@ -37,6 +38,9 @@ export function VariableTable({ variables, selectedKey, onSelect }: VariableTabl
               Variable
             </th>
             <th scope="col" className="py-2 pr-3 font-medium">
+              Bloque
+            </th>
+            <th scope="col" className="py-2 pr-3 font-medium">
               Papel
             </th>
             <th scope="col" className="py-2 pr-3 font-medium">
@@ -52,10 +56,11 @@ export function VariableTable({ variables, selectedKey, onSelect }: VariableTabl
         </thead>
         <tbody>
           {variables.map((variable) => {
-            const selected = variable.key === selectedKey;
+            const qualified = engineKey(variable);
+            const selected = qualified === selectedKey;
             return (
               <tr
-                key={variable.key}
+                key={qualified}
                 onClick={() => onSelect(variable)}
                 className={cn(
                   'border-border hover:bg-accent/50 cursor-pointer border-b',
@@ -70,6 +75,15 @@ export function VariableTable({ variables, selectedKey, onSelect }: VariableTabl
                     </Badge>
                   ) : null}
                 </th>
+                <td className="py-2 pr-3">
+                  {variable.block_name ? (
+                    <Badge variant="secondary" className="font-mono text-[10px]">
+                      {variable.block_name}
+                    </Badge>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </td>
                 <td className="py-2 pr-3">
                   <Badge variant="outline">{ROLE_LABEL[variable.role]}</Badge>
                 </td>

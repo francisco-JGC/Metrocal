@@ -11,11 +11,13 @@ import (
 )
 
 type Querier interface {
+	CountUsers(ctx context.Context) (int64, error)
 	CreateCertificateDraft(ctx context.Context, arg CreateCertificateDraftParams) (MetrocalCertificateDraft, error)
 	CreateFormField(ctx context.Context, arg CreateFormFieldParams) (MetrocalFormField, error)
 	CreateMethod(ctx context.Context, arg CreateMethodParams) (MetrocalCalibrationMethod, error)
 	CreateRun(ctx context.Context, arg CreateRunParams) (MetrocalCalculationRun, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (MetrocalCalibrationSession, error)
+	CreateUser(ctx context.Context, arg CreateUserParams) (MetrocalUserAccount, error)
 	CreateVersion(ctx context.Context, arg CreateVersionParams) (MetrocalMethodVersion, error)
 	DeleteBlock(ctx context.Context, arg DeleteBlockParams) error
 	DeleteFormFieldsBySection(ctx context.Context, sectionID pgtype.UUID) error
@@ -28,6 +30,8 @@ type Querier interface {
 	GetMethodByCode(ctx context.Context, code string) (MetrocalCalibrationMethod, error)
 	GetRun(ctx context.Context, id pgtype.UUID) (MetrocalCalculationRun, error)
 	GetSession(ctx context.Context, id pgtype.UUID) (MetrocalCalibrationSession, error)
+	GetUserByEmail(ctx context.Context, email string) (MetrocalUserAccount, error)
+	GetUserByID(ctx context.Context, id pgtype.UUID) (MetrocalUserAccount, error)
 	GetVariable(ctx context.Context, arg GetVariableParams) (MetrocalMethodVariable, error)
 	GetVersion(ctx context.Context, id pgtype.UUID) (MetrocalMethodVersion, error)
 	// Inserta un evento de auditoria encadenado al anterior.
@@ -43,6 +47,7 @@ type Querier interface {
 	ListRunsBySession(ctx context.Context, sessionID pgtype.UUID) ([]MetrocalCalculationRun, error)
 	ListRunsByVersion(ctx context.Context, arg ListRunsByVersionParams) ([]MetrocalCalculationRun, error)
 	ListSessions(ctx context.Context, arg ListSessionsParams) ([]MetrocalCalibrationSession, error)
+	ListUsers(ctx context.Context) ([]MetrocalUserAccount, error)
 	ListVariables(ctx context.Context, versionID pgtype.UUID) ([]MetrocalMethodVariable, error)
 	ListVersionsByMethod(ctx context.Context, methodID pgtype.UUID) ([]MetrocalMethodVersion, error)
 	UpdateSessionInputs(ctx context.Context, arg UpdateSessionInputsParams) (MetrocalCalibrationSession, error)

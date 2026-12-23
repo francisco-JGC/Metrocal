@@ -60,7 +60,7 @@ describe('engineKey y toEngineInputs', () => {
     expect(engineKey(column)).toBe('repetibilidad__indicacion');
     const inputs = toEngineInputs([column], { repetibilidad__indicacion: '1, 2' });
     expect(Object.keys(inputs)).toEqual(['repetibilidad__indicacion']);
-    expect(inputs.repetibilidad__indicacion.kind).toBe('array');
+    expect(inputs.repetibilidad__indicacion?.kind).toBe('array');
   });
 });
 

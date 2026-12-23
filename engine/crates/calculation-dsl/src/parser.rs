@@ -6,7 +6,11 @@ use crate::ast::{BinaryOp, Expr, UnaryOp};
 use crate::lexer::{LexError, Span, Token, TokenKind, tokenize};
 
 /// Profundidad maxima de anidamiento. Evita el desbordamiento de la pila.
-pub const MAX_DEPTH: usize = 64;
+// 128 niveles: las curvas polinomicas de CMC del metodo piloto (dos `si`
+// anidados con tres polinomios de grado 4 escritos como sumas asociadas a la
+// izquierda) superan los 64 niveles originales. Sigue siendo una cota dura
+// contra expresiones patologicas.
+pub const MAX_DEPTH: usize = 128;
 /// Numero maximo de nodos por expresion.
 pub const MAX_NODES: usize = 2_048;
 /// Numero maximo de argumentos por llamada.

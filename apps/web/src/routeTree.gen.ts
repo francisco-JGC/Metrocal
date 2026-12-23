@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SystemRouteImport } from './routes/system'
+import { Route as CalibrateVersionIdRouteImport } from './routes/calibrate.$versionId'
 import { Route as CaptureSessionIdRouteImport } from './routes/capture.$sessionId'
 import { Route as LaboratoryIdRouteImport } from './routes/laboratory.$id'
 import { Route as MethodsIndexRouteImport } from './routes/methods.index'
@@ -25,6 +26,11 @@ const IndexRoute = IndexRouteImport.update({
 const SystemRoute = SystemRouteImport.update({
   id: '/system',
   path: '/system',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CalibrateVersionIdRoute = CalibrateVersionIdRouteImport.update({
+  id: '/calibrate/$versionId',
+  path: '/calibrate/$versionId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CaptureSessionIdRoute = CaptureSessionIdRouteImport.update({
@@ -56,6 +62,7 @@ const VersionsIdRoute = VersionsIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/system': typeof SystemRoute
+  '/calibrate/$versionId': typeof CalibrateVersionIdRoute
   '/capture/$sessionId': typeof CaptureSessionIdRoute
   '/laboratory/$id': typeof LaboratoryIdRoute
   '/methods/$code': typeof MethodsCodeRoute
@@ -65,6 +72,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/system': typeof SystemRoute
+  '/calibrate/$versionId': typeof CalibrateVersionIdRoute
   '/capture/$sessionId': typeof CaptureSessionIdRoute
   '/laboratory/$id': typeof LaboratoryIdRoute
   '/methods/$code': typeof MethodsCodeRoute
@@ -75,6 +83,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/system': typeof SystemRoute
+  '/calibrate/$versionId': typeof CalibrateVersionIdRoute
   '/capture/$sessionId': typeof CaptureSessionIdRoute
   '/laboratory/$id': typeof LaboratoryIdRoute
   '/methods/$code': typeof MethodsCodeRoute
@@ -86,6 +95,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/system'
+    | '/calibrate/$versionId'
     | '/capture/$sessionId'
     | '/laboratory/$id'
     | '/methods/$code'
@@ -95,6 +105,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/system'
+    | '/calibrate/$versionId'
     | '/capture/$sessionId'
     | '/laboratory/$id'
     | '/methods/$code'
@@ -104,6 +115,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/system'
+    | '/calibrate/$versionId'
     | '/capture/$sessionId'
     | '/laboratory/$id'
     | '/methods/$code'
@@ -114,6 +126,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SystemRoute: typeof SystemRoute
+  CalibrateVersionIdRoute: typeof CalibrateVersionIdRoute
   CaptureSessionIdRoute: typeof CaptureSessionIdRoute
   LaboratoryIdRoute: typeof LaboratoryIdRoute
   MethodsCodeRoute: typeof MethodsCodeRoute
@@ -135,6 +148,13 @@ declare module '@tanstack/react-router' {
       path: '/system'
       fullPath: '/system'
       preLoaderRoute: typeof SystemRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/calibrate/$versionId': {
+      id: '/calibrate/$versionId'
+      path: '/calibrate/$versionId'
+      fullPath: '/calibrate/$versionId'
+      preLoaderRoute: typeof CalibrateVersionIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/capture/$sessionId': {
@@ -178,6 +198,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SystemRoute: SystemRoute,
+  CalibrateVersionIdRoute: CalibrateVersionIdRoute,
   CaptureSessionIdRoute: CaptureSessionIdRoute,
   LaboratoryIdRoute: LaboratoryIdRoute,
   MethodsCodeRoute: MethodsCodeRoute,

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { definitionQuery, useUpsertVariable, useValidateVersion } from '../api/methods.queries';
 import { useQuery } from '@tanstack/react-query';
+import { engineKey } from '../api/engine-values';
 import type { Variable } from '../api/types';
 
 /** Referencia estable para cuando todavía no hay datos. */
@@ -28,8 +29,10 @@ export function useVersionEditor(versionId: string) {
     [definition.data?.variables],
   );
 
+  // La identidad de una columna de bloque es (bloque, clave): la selección
+  // usa el nombre calificado para no confundir columnas homónimas.
   const selected = useMemo(
-    () => variables.find((variable) => variable.key === selectedKey) ?? null,
+    () => variables.find((variable) => engineKey(variable) === selectedKey) ?? null,
     [variables, selectedKey],
   );
 
@@ -46,7 +49,7 @@ export function useVersionEditor(versionId: string) {
   );
 
   const select = useCallback((variable: Variable) => {
-    setSelectedKey(variable.key);
+    setSelectedKey(engineKey(variable));
     setDraftFormula(variable.formula ?? '');
   }, []);
 
@@ -63,6 +66,7 @@ export function useVersionEditor(versionId: string) {
     definition,
     variables,
     selected,
+    selectedQualifiedKey: selectedKey,
     draftFormula,
     setDraftFormula,
     select,

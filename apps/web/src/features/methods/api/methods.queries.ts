@@ -99,6 +99,18 @@ export function useUpsertVariable(versionId: string) {
   });
 }
 
+/** Clona una versión para editarla sin tocar la vigente. */
+export function useCloneVersion(versionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { label: string; notes?: string }) =>
+      apiRequest<Version>(`/v1/versions/${versionId}/clone`, { method: 'POST', body: payload }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['methods'] });
+    },
+  });
+}
+
 /** Valida la definición contra el motor. */
 export function useValidateVersion(versionId: string) {
   return useMutation({

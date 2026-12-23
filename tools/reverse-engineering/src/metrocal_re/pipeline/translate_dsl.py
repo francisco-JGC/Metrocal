@@ -72,6 +72,7 @@ FUNCTION_MAP: dict[str, str] = {
     "CONCATENATE": "concatenar",
     "FIXED": "texto_fijo",
     "SEARCH": "buscar_texto",
+    "CHOOSE": "elegir",
 }
 
 #: Funciones que **no** se portan, con el motivo. Ver la fase 1.
@@ -80,7 +81,6 @@ NOT_PORTED: dict[str, str] = {
     "ROW": "depende de la posicion en la hoja; el motor usa indices explicitos",
     "SUBTOTAL": "su resultado depende de filas ocultas, concepto inexistente en el motor",
     "LOOKUP": "forma vectorial sin equivalente directo; revisar caso por caso",
-    "CHOOSE": "seleccion posicional sin equivalente; requiere decision de modelado",
     "SKEW": "sin equivalente en el catalogo actual",
     "KURT": "sin equivalente en el catalogo actual",
     "MOD": "sin equivalente en el catalogo actual",
@@ -178,6 +178,11 @@ class TranslationContext:
     name_map: dict[str, str] = field(default_factory=dict)
     #: Nombre definido que apunta a un rango estatico -> tabla materializada.
     name_tables: dict[str, str] = field(default_factory=dict)
+    #: Rango normalizado por hoja -> columnas calificadas de bloque, en el
+    #: orden de las columnas del rango original. Permite traducir VLOOKUP
+    #: sobre un rango *calculado* a `buscar_serie` sobre las series del
+    #: bloque que lo materializa.
+    block_lookup_bindings: dict[tuple[str, str], list[str]] = field(default_factory=dict)
     #: Contexto de fila activo, si la formula es una columna de bloque.
     row: RowContext | None = None
 
@@ -462,6 +467,26 @@ class _Translator:
         name = node.name
         args = node.arguments
 
+        # IFERROR(VLOOKUP(clave, rango*numero, n, ...), alternativa):
+        # la aritmetica sobre un rango con claves de texto produce error en
+        # Excel y el IFERROR devuelve siempre la alternativa. Se traduce a la
+        # alternativa, que es el valor real de la celda (rama muerta del
+        # original, registrada en la procedencia del importador).
+        if name == "IFERROR" and len(args) == 2:
+            wrapped = args[0]
+            if (
+                isinstance(wrapped, FunctionCall)
+                and wrapped.name == "VLOOKUP"
+                and len(wrapped.arguments) >= 2
+                and isinstance(wrapped.arguments[1], Binary)
+                and any(
+                    isinstance(side, Reference) and side.end is not None
+                    for side in (wrapped.arguments[1].left, wrapped.arguments[1].right)
+                )
+            ):
+                fallback = args[1]
+                return self.render(fallback) if fallback is not None else '""'
+
         # VLOOKUP(clave, span/tabla, n, [exacta])
         if name == "VLOOKUP" and len(args) >= 3:
             target = args[1]
@@ -472,6 +497,36 @@ class _Translator:
                     span = resolved
                 else:
                     return resolved  # ya es un bloqueo registrado
+            if span is None and isinstance(target, Reference) and target.end is not None:
+                sheet = target.sheet or self.ctx.sheet
+                normalized = _normalize_range(target.start, target.end)
+                offset = args[2]
+                if not isinstance(offset, Number):
+                    return self._block("VLOOKUP con indice de columna no literal")
+                index = int(float(offset.literal))
+                columns = self.ctx.block_lookup_bindings.get((sheet, normalized))
+                if columns is not None:
+                    # Tabla derivada: columnas calculadas de un bloque.
+                    if not 1 <= index <= len(columns):
+                        return self._block(
+                            f"VLOOKUP pide la columna {index} de un bloque de {len(columns)}"
+                        )
+                    key = (
+                        self.render(args[0])
+                        if args[0] is not None
+                        else self._block("falta la clave")
+                    )
+                    return f"buscar_serie({key}, {columns[0]}, {columns[index - 1]})"
+                engine_table = self.ctx.range_tables.get((sheet, normalized))
+                if engine_table is not None:
+                    key = (
+                        self.render(args[0])
+                        if args[0] is not None
+                        else self._block("falta la clave")
+                    )
+                    mode = self._lookup_mode(args[3] if len(args) > 3 else None)
+                    self._use_table(engine_table)
+                    return f'buscar_v({key}, "{engine_table}", {index}, {mode})'
             if span is None:
                 return self._block(
                     "VLOOKUP sobre un rango sin materializar: use una tabla de referencia del motor"
@@ -541,9 +596,22 @@ class _Translator:
         # MATCH(clave, columna, tipo)
         if name == "MATCH" and len(args) >= 2:
             target = args[1]
-            mode = "exacta"
-            if len(args) > 2 and isinstance(args[2], Number):
-                literal = float(args[2].literal)
+            # El tercer argumento de MATCH es 1 por omision en Excel:
+            # busqueda aproximada sobre datos ascendentes.
+            mode = "ascendente"
+            literal: float | None = None
+            if len(args) > 2:
+                selector = args[2]
+                if isinstance(selector, Number):
+                    literal = float(selector.literal)
+                elif (
+                    isinstance(selector, Unary)
+                    and selector.operator == "-"
+                    and isinstance(selector.operand, Number)
+                ):
+                    # `-1` llega como menos unario sobre el literal 1.
+                    literal = -float(selector.operand.literal)
+            if literal is not None:
                 mode = {1.0: "ascendente", 0.0: "exacta", -1.0: "descendente"}.get(
                     literal, "exacta"
                 )

@@ -1,6 +1,12 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "unicorn", "jsx-a11y", "import"],
+  "plugins": [
+    "react",
+    "typescript",
+    "unicorn",
+    "jsx-a11y",
+    "import"
+  ],
   "categories": {
     "correctness": "error",
     "suspicious": "warn",
@@ -14,7 +20,10 @@
     "no-console": [
       "error",
       {
-        "allow": ["warn", "error"]
+        "allow": [
+          "warn",
+          "error"
+        ]
       }
     ],
     "eqeqeq": "error",
@@ -25,15 +34,31 @@
     "react/react-in-jsx-scope": "off",
     "import/no-unassigned-import": "off"
   },
-  "ignorePatterns": ["dist", "dev-dist", "src/routeTree.gen.ts", "coverage"],
+  "ignorePatterns": [
+    "dist",
+    "dev-dist",
+    "src/routeTree.gen.ts",
+    "coverage"
+  ],
   "overrides": [
     {
-      "files": ["scripts/**/*.mjs", "scripts/**/*.js"],
+      "files": [
+        "scripts/**/*.mjs",
+        "scripts/**/*.js"
+      ],
       "rules": {
         "no-console": "off"
       },
       "env": {
         "node": true
+      }
+    },
+    {
+      "files": [
+        "src/components/ui/label.tsx"
+      ],
+      "rules": {
+        "jsx-a11y/label-has-associated-control": "off"
       }
     }
   ]

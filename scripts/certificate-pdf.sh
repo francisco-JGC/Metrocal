@@ -37,7 +37,7 @@ DOCKER
 fi
 
 echo "── 1/3  obteniendo el documento de la ejecución $RUN"
-curl -fsS "$API/v1/runs/$RUN/certificate" -o "$OUTPUT_DIR/$RUN.html"
+curl -fsS ${COOKIE_JAR:+-b "$COOKIE_JAR"} "$API/v1/runs/$RUN/certificate" -o "$OUTPUT_DIR/$RUN.html"
 
 echo "── 2/3  convirtiendo a PDF con Chromium headless"
 docker run --rm -v "$ROOT/$OUTPUT_DIR":/data "$IMAGE" \
@@ -51,7 +51,7 @@ HASH="$(shasum -a 256 "$PDF" | cut -d' ' -f1)"
 BYTES="$(wc -c <"$PDF" | tr -d ' ')"
 
 echo "── 3/3  registrando el borrador con su hash"
-curl -fsS -X POST "$API/v1/runs/$RUN/certificate-drafts" \
+curl -fsS ${COOKIE_JAR:+-b "$COOKIE_JAR"} -X POST "$API/v1/runs/$RUN/certificate-drafts" \
   -H 'content-type: application/json' \
   -d "{\"profile\":\"$PROFILE\",\"pdf_sha256\":\"$HASH\",\"pdf_bytes\":$BYTES,\"storage_key\":\"$PDF\"}" \
   | python3 -m json.tool

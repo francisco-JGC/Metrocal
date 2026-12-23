@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Activity, FlaskConical, Gauge } from 'lucide-react';
 import { ConnectivityBanner } from '@/features/offline/components/connectivity-banner';
+import { SessionBadge } from '@/features/auth/components/session-badge';
 import { t } from '@/i18n/es';
 
 const navigation = [
@@ -47,7 +48,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               ))}
             </ul>
           </nav>
-          <ConnectivityBanner className="text-muted-foreground w-full sm:w-auto" />
+          <div className="flex items-center gap-3">
+            <SessionBadge />
+            <ConnectivityBanner className="text-muted-foreground w-full sm:w-auto" />
+          </div>
         </div>
       </header>
 

@@ -29,6 +29,18 @@ type Row struct {
 	State    string
 }
 
+// PointRow es una fila de resultados por punto de calibración (perfil del
+// método NI-MCIT-B-01: zona de resultados T..Y del original).
+type PointRow struct {
+	Index       int
+	Mass        string
+	Indication  string
+	Error       string
+	CoverageK   string
+	Uncertainty string
+	CMC         string
+}
+
 // Data reúne lo que se imprime.
 type Data struct {
 	Banner      string
@@ -44,6 +56,7 @@ type Data struct {
 	Instrument  string
 	Technician  string
 	Results     []Row
+	Points      []PointRow
 	Inputs      []Row
 	Provisional []string
 	Warnings    []string
@@ -100,6 +113,7 @@ func Build(run domain.Run, definition domain.Definition, session *domain.Session
 
 	results, incompleteResults := rows(run.Results, units)
 	inputs, _ := rows(run.Inputs, units)
+	points := pointRows(run.Intermediate)
 
 	messages := make([]string, 0, len(run.Warnings))
 	for _, warning := range run.Warnings {
@@ -118,6 +132,7 @@ func Build(run domain.Run, definition domain.Definition, session *domain.Session
 		Core:        run.CoreVersion,
 		Functions:   run.FunctionsVersion,
 		Results:     results,
+		Points:      points,
 		Inputs:      inputs,
 		Provisional: run.Provisional,
 		Warnings:    messages,
@@ -130,6 +145,37 @@ func Build(run domain.Run, definition domain.Definition, session *domain.Session
 		data.Technician = session.Technician
 	}
 	return data
+}
+
+// pointRows extrae la tabla de resultados por punto cuando la versión del
+// método la define (filas 21-31 de la zona de resultados importada). Una fila
+// sin indicación corresponde a un punto no usado y no se imprime.
+func pointRows(values map[string]domain.EngineValue) []PointRow {
+	cell := func(letter string, row int) string {
+		value, found := values[fmt.Sprintf("c_ku_e_%s%d", letter, row)]
+		if !found {
+			return ""
+		}
+		text, _ := describe(value)
+		return text
+	}
+	points := make([]PointRow, 0, 11)
+	for row := 21; row <= 31; row++ {
+		indication := cell("u", row)
+		if indication == "" || indication == "—" {
+			continue
+		}
+		points = append(points, PointRow{
+			Index:       row - 20,
+			Mass:        cell("t", row),
+			Indication:  indication,
+			Error:       cell("v", row),
+			CoverageK:   cell("w", row),
+			Uncertainty: cell("x", row),
+			CMC:         cell("y", row),
+		})
+	}
+	return points
 }
 
 var documentTemplate = template.Must(template.New("certificate").Parse(`<!doctype html>
@@ -196,6 +242,28 @@ var documentTemplate = template.Must(template.New("certificate").Parse(`<!doctyp
   </table>
   {{else}}
   <p class="flag">La ejecución no produjo resultados publicables.</p>
+  {{end}}
+
+  {{if .Points}}
+  <h2>Resultados por punto de calibración</h2>
+  <table>
+    <thead><tr><th>Fila</th><th>Masa convencional</th><th>Indicación corregida</th>
+      <th>Error</th><th>k</th><th>U expandida</th><th>CMC</th></tr></thead>
+    <tbody>
+    {{range .Points}}
+      <tr>
+        <td>{{.Index}}</td>
+        <td class="value">{{.Mass}}</td>
+        <td class="value">{{.Indication}}</td>
+        <td class="value">{{.Error}}</td>
+        <td class="value">{{.CoverageK}}</td>
+        <td class="value">{{.Uncertainty}}</td>
+        <td class="value">{{.CMC}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  <p class="flag">La fila 1 es el punto cero. Valores sin redondear, provisionales.</p>
   {{end}}
 
   {{if .Incomplete}}

@@ -167,6 +167,67 @@ factor de cobertura (tabla k real) → incertidumbre expandida → CMC.
 - LOOKUP (50), SUBTOTAL (10) y los VLOOKUP sobre rangos con fórmulas (570)
   siguen bloqueados en traducción, con motivo registrado.
 
+## Fase 2C — Procesamiento integral del método piloto · **PARCIAL (método integral ejecutando)**
+
+Ejecutada el 23 de diciembre de 2026. NI-MCIT-B-01 ejecuta **integralmente**
+desde entradas legítimas: ya no existe ninguna entrada manual artificial.
+
+### Entregado y verificado
+
+- **Composición de masas por punto** (§3): 10 bloques `comp_punto_n` (hasta 50
+  masas por punto, dinámicas), catálogo real de patrones (`tblBD_PatronMasa`,
+  96 filas × 19 columnas con valores cacheados anotados), `VLOOKUP` exactos,
+  convección por `INDEX/MATCH` descendente sobre `deltaMconv`. `punto_n` y
+  `sigma_*` son **sumas calculadas**, no entradas.
+- **Condiciones ambientales y aire** (§4): promedios de T/HR/P, densidad del
+  aire (fórmula CIPM simplificada del original), incertidumbres rectangulares
+  y u(ρa); bloque `empuje` por patrón conectado al presupuesto.
+- **Funciones** (§5): `elegir` (CHOOSE), `buscar_serie` (búsquedas sobre
+  tablas derivadas/bloques calculados), `coincidir` con modo descendente,
+  `fila_actual` en contexto de fila, agregaciones con semántica de rango de
+  Excel (texto ignorado), igualdad `ausente == ""` (prueba de vacío; nunca
+  igual a cero), orden total entre tipos de Excel, MAX_DEPTH 128. LOOKUP(2,1/…)
+  y ROW() no se portan: eran el DISTINCT de Excel, sustituido por el modelo.
+- **Puntos de calibración** (§6): cantidad dinámica (0-10) sin duplicar
+  fórmulas (importador parametrizado); ejecuciones con 1, 3 y 10 puntos.
+- **Cadena completa + CMC** (§7): presupuesto por punto (columnas H..Q),
+  ν_eff, k, U expandida por fila, CMC escalonada **y curva polinómica** con
+  coeficientes reales. 428 variables, 14 bloques, 28 tablas, **0 bloqueos**.
+- **Autenticación y roles** (§13): admin/metrologo/tecnico/auditor, bcrypt,
+  sesión HMAC en cookie HttpOnly, política por rol verificada con pruebas y
+  contra la API real (401/403/200). Bootstrap sin credenciales en el repo.
+- **Web** (§8-10): inicio de sesión con guardia global, variables agrupadas
+  por bloque con identidad (bloque, clave), captura de calibración dirigida
+  por la definición (tablas por bloque con filas dinámicas o cuadrícula fija,
+  columnas calculadas no editables, autoguardado local, móvil primero),
+  resultados por punto.
+- **Certificado** (§11): tabla de resultados por punto desde la ejecución
+  persistida; BORRADOR obligatorio (y forzado por CHECK en base); PDF real
+  (242 KB) con SHA-256 registrado.
+- Motor: 100 pruebas; Go: módulo auth con pruebas de política y de ficha.
+- Métricas en `outputs/NI-MCIT-B-01/metrics/final-fase2c.json`: ejecutable y
+  ejecutada 61 → **3 798 celdas-fórmula (41,0 %)**; 7-11 ms por ejecución,
+  motor en 7,8 MiB.
+
+### Discrepancias del original registradas (requieren decisión metrológica)
+
+1. `X23:X30` multiplican la u combinada del punto n por el k de la fila
+   anterior; `X21/X22/X31` usan la propia. Implementado fielmente.
+2. La rama alternativa de u(δmB) difiere entre puntos 1-3 (rota: error → "")
+   y 4-10 (`VLOOKUP(...)*1000`). Implementado punto a punto tal cual.
+3. Coeficientes vacíos de la curva CMC participan como 0 (semántica Excel).
+
+### Lo que NO se hizo
+
+- Comparación contra el libro recalculado con los mismos datos (fase 3).
+- Editor visual de bloques/algoritmos más allá de la edición de fórmulas por
+  variable (el panel agrupa por bloque y edita fórmulas; §8 completo exigiría
+  un diseñador de bloques dedicado).
+- Diseñador de formularios conectado a secciones persistidas (§9): la captura
+  se genera desde la definición, no desde un diseñador manual.
+- Vincular el actor autenticado a la bitácora de auditoría de datos.
+- Pulido móvil (gestos, pasos guiados); la captura es responsive y usable.
+
 ## Fase 3 — Validación matemática y equivalencia
 
 Depende de la fase 1. Comparación contra casos históricos aprobados,

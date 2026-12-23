@@ -780,6 +780,195 @@ fn zero_measurements_are_excluded_like_the_original_formula() {
     assert!((got - 2.0 / 3.0f64.sqrt()).abs() < 1e-12);
 }
 
+/// Metodo con dos bloques encadenados: una columna del segundo busca en las
+/// columnas del primero (el patron composicion -> empuje del piloto).
+fn chained_blocks_method() -> MethodDefinition {
+    MethodDefinition {
+        method_code: "PRUEBA-02".to_owned(),
+        version_id: "v1".to_owned(),
+        policy: NumericPolicy::default(),
+        reference_tables: Vec::new(),
+        blocks: vec![
+            BlockDef {
+                name: "empuje".to_owned(),
+                columns: vec![
+                    {
+                        let mut c = block_column("codigo", VariableRole::Input, None);
+                        c.data_type = DataType::Text;
+                        c
+                    },
+                    block_column("masa_kg", VariableRole::Input, None),
+                    block_column(
+                        "correccion",
+                        VariableRole::Intermediate,
+                        Some("masa_kg * 2"),
+                    ),
+                ],
+                min_rows: 0,
+                max_rows: Some(50),
+                description: None,
+            },
+            BlockDef {
+                name: "composicion".to_owned(),
+                columns: vec![
+                    {
+                        let mut c = block_column("codigo", VariableRole::Input, None);
+                        c.data_type = DataType::Text;
+                        c
+                    },
+                    // Busqueda sobre una tabla DERIVADA: las columnas
+                    // calculadas de otro bloque.
+                    block_column(
+                        "u_empuje",
+                        VariableRole::Intermediate,
+                        Some("buscar_serie(codigo, empuje__codigo, empuje__correccion)"),
+                    ),
+                ],
+                min_rows: 0,
+                max_rows: Some(50),
+                description: None,
+            },
+        ],
+        variables: vec![variable(
+            "total",
+            VariableRole::Result,
+            Some("suma(composicion__u_empuje)"),
+        )],
+    }
+}
+
+#[test]
+fn a_block_column_can_search_another_blocks_computed_columns() {
+    let compiled = match CompiledMethod::compile(&chained_blocks_method(), &StandardFunctions) {
+        Ok(compiled) => compiled,
+        Err(errors) => panic!("deberia compilar: {errors:?}"),
+    };
+    let text_array = |values: &[&str]| {
+        Value::Array(
+            values
+                .iter()
+                .map(|v| Value::Text((*v).to_owned()))
+                .collect(),
+        )
+    };
+    let inputs: IndexMap<String, Value> = [
+        ("empuje__codigo".to_owned(), text_array(&["P-1", "P-2"])),
+        ("empuje__masa_kg".to_owned(), array_of(&[0.1, 0.2])),
+        (
+            "composicion__codigo".to_owned(),
+            text_array(&["P-2", "P-1", "P-2"]),
+        ),
+    ]
+    .into_iter()
+    .collect();
+
+    let outcome = evaluate(
+        &compiled,
+        &inputs,
+        &StandardFunctions,
+        &mut NullObserver,
+        ExecutionLimits::default(),
+    )
+    .expect("el encadenado de bloques debe ejecutar");
+
+    // Cada fila de composicion encontro la correccion de su patron.
+    assert_eq!(
+        outcome.value("composicion__u_empuje"),
+        Some(&Value::Array(vec![
+            Value::Number(0.4),
+            Value::Number(0.2),
+            Value::Number(0.4),
+        ]))
+    );
+    assert_eq!(outcome.value("total"), Some(&Value::Number(1.0)));
+}
+
+#[test]
+fn the_row_marker_exposes_the_one_based_position() {
+    let mut definition = repeatability_method();
+    definition.blocks[0].columns.push(block_column(
+        "seleccion",
+        VariableRole::Intermediate,
+        // La posicion de la fila selecciona un valor distinto por fila.
+        Some("elegir(fila_actual, 10, 20, 30)"),
+    ));
+    let compiled = match CompiledMethod::compile(&definition, &StandardFunctions) {
+        Ok(compiled) => compiled,
+        Err(errors) => panic!("deberia compilar: {errors:?}"),
+    };
+    let inputs: IndexMap<String, Value> = [
+        ("rep__con_carga".to_owned(), array_of(&[1.0, 2.0, 3.0])),
+        ("rep__sin_carga".to_owned(), array_of(&[0.0, 0.0, 0.0])),
+    ]
+    .into_iter()
+    .collect();
+    let outcome = evaluate(
+        &compiled,
+        &inputs,
+        &StandardFunctions,
+        &mut NullObserver,
+        ExecutionLimits::default(),
+    )
+    .expect("fila_actual debe resolver");
+    assert_eq!(
+        outcome.value("rep__seleccion"),
+        Some(&array_of(&[10.0, 20.0, 30.0]))
+    );
+}
+
+#[test]
+fn a_column_named_like_the_row_marker_is_rejected() {
+    let mut definition = repeatability_method();
+    definition.blocks[0]
+        .columns
+        .push(block_column("fila_actual", VariableRole::Input, None));
+    assert!(CompiledMethod::compile(&definition, &StandardFunctions).is_err());
+}
+
+#[test]
+fn a_missing_value_equals_the_empty_string_but_never_zero() {
+    // Semantica de celda vacia de Excel: las formulas importadas prueban el
+    // vacio con `x == ""`. Un ausente NO es igual a cero.
+    let mut definition = repeatability_method();
+    // Solo interesa la columna de prueba: el agregado u_rep exigiria series
+    // mas largas y no aporta nada aqui.
+    definition.variables.clear();
+    definition.blocks[0].columns.push(block_column(
+        "vacia",
+        VariableRole::Intermediate,
+        Some(r#"si((con_carga == ""), "vacia", si((con_carga == 0), "cero", "valor"))"#),
+    ));
+    let compiled = match CompiledMethod::compile(&definition, &StandardFunctions) {
+        Ok(compiled) => compiled,
+        Err(errors) => panic!("deberia compilar: {errors:?}"),
+    };
+    let inputs: IndexMap<String, Value> = [
+        (
+            "rep__con_carga".to_owned(),
+            Value::Array(vec![Value::Missing, Value::Number(0.0), Value::Number(7.0)]),
+        ),
+        ("rep__sin_carga".to_owned(), array_of(&[0.0, 0.0, 0.0])),
+    ]
+    .into_iter()
+    .collect();
+    let outcome = evaluate(
+        &compiled,
+        &inputs,
+        &StandardFunctions,
+        &mut NullObserver,
+        ExecutionLimits::default(),
+    )
+    .expect("debe ejecutar");
+    assert_eq!(
+        outcome.value("rep__vacia"),
+        Some(&Value::Array(vec![
+            Value::Text("vacia".into()),
+            Value::Text("cero".into()),
+            Value::Text("valor".into()),
+        ]))
+    );
+}
+
 #[test]
 fn block_columns_of_different_lengths_are_rejected() {
     let compiled = match CompiledMethod::compile(&repeatability_method(), &StandardFunctions) {

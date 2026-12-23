@@ -1,9 +1,11 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { FlaskConical, Workflow } from 'lucide-react';
+import { ClipboardList, Copy, FlaskConical, Workflow } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { definitionQuery } from '@/features/methods/api/methods.queries';
+import { definitionQuery, useCloneVersion } from '@/features/methods/api/methods.queries';
+import { useSession } from '@/features/auth/hooks/use-session';
+import { useNavigate } from '@tanstack/react-router';
 import { useVersionEditor } from '@/features/methods/hooks/use-version-editor';
 import { FormulaEditor } from '@/features/methods/components/formula-editor';
 import { ValidationReport } from '@/features/methods/components/validation-report';
@@ -18,7 +20,23 @@ export const Route = createFileRoute('/versions/$id')({
 function VersionEditorPage() {
   const { id } = Route.useParams();
   const editor = useVersionEditor(id);
+  const session = useSession();
+  const clone = useCloneVersion(id);
+  const navigate = useNavigate();
   const definition = editor.definition.data;
+
+  function cloneVersion() {
+    const label = window.prompt('Etiqueta de la nueva versión:');
+    if (!label) return;
+    clone.mutate(
+      { label },
+      {
+        onSuccess: (version) => {
+          void navigate({ to: '/versions/$id', params: { id: version.id } });
+        },
+      },
+    );
+  }
 
   if (editor.definition.isPending) {
     return <p className="text-muted-foreground text-sm">Cargando definición…</p>;
@@ -55,8 +73,9 @@ function VersionEditorPage() {
           ) : null}
         </div>
         <p className="text-muted-foreground text-sm">
-          {definition.variables.length} variables · {definition.reference_tables.length} tablas de
-          referencia · política {String(definition.version.numeric_policy['id'] ?? 'sin declarar')}
+          {definition.variables.length} variables · {definition.blocks.length} bloques ·{' '}
+          {definition.reference_tables.length} tablas de referencia · política{' '}
+          {String(definition.version.numeric_policy['id'] ?? 'sin declarar')}
         </p>
       </header>
 
@@ -76,6 +95,18 @@ function VersionEditorPage() {
             Laboratorio de pruebas
           </Link>
         </Button>
+        <Button size="sm" asChild>
+          <Link to="/calibrate/$versionId" params={{ versionId: id }}>
+            <ClipboardList aria-hidden />
+            Capturar calibración
+          </Link>
+        </Button>
+        {session.canConfigure ? (
+          <Button size="sm" variant="outline" onClick={cloneVersion} disabled={clone.isPending}>
+            <Copy aria-hidden />
+            {clone.isPending ? 'Clonando…' : 'Clonar versión'}
+          </Button>
+        ) : null}
       </div>
 
       {editor.validate.data ? <ValidationReport report={editor.validate.data} /> : null}
@@ -90,7 +121,7 @@ function VersionEditorPage() {
         <CardContent>
           <VariableTable
             variables={editor.variables}
-            selectedKey={selected?.key ?? null}
+            selectedKey={editor.selectedQualifiedKey}
             onSelect={editor.select}
           />
         </CardContent>

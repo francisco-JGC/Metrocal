@@ -469,6 +469,10 @@ fn compute_block_column(
                         );
                     }
                 }
+                // `fila_actual` es la posicion 1-based de la fila: permite
+                // formulas que dependen de la posicion (como la masa
+                // convencional por punto de calibracion) sin duplicarlas.
+                row.insert("fila_actual".to_owned(), Value::Number((index + 1) as f64));
                 let context = format!("{}[{index}]", step.name);
                 let scope = Scope::with_row(&row, state);
                 let value = eval_expr(
@@ -570,13 +574,20 @@ fn eval_expr(
         } => {
             let lhs = eval_expr(left, context, scope, registry, tables, warnings, budget)?;
             let rhs = eval_expr(right, context, scope, registry, tables, warnings, budget)?;
-            if lhs.is_absent() {
-                warn_absent(context, &lhs, warnings);
-                return Ok(lhs);
-            }
-            if rhs.is_absent() {
-                warn_absent(context, &rhs, warnings);
-                return Ok(rhs);
+            // La igualdad y la desigualdad SI pueden examinar un ausente:
+            // `x == ""` es la prueba de vacio de los metodos importados
+            // (semantica de celda vacia de Excel). El resto de operadores
+            // propaga el ausente: un ausente no se ordena ni se opera.
+            let comparing = matches!(op, BinaryOp::Equal | BinaryOp::NotEqual);
+            if !comparing {
+                if lhs.is_absent() {
+                    warn_absent(context, &lhs, warnings);
+                    return Ok(lhs);
+                }
+                if rhs.is_absent() {
+                    warn_absent(context, &rhs, warnings);
+                    return Ok(rhs);
+                }
             }
             apply_binary(*op, context, &lhs, &rhs)
         }
@@ -710,13 +721,12 @@ fn apply_binary(
         BinaryOp::Equal => Ok(Value::Boolean(compare_equal(lhs, rhs))),
         BinaryOp::NotEqual => Ok(Value::Boolean(!compare_equal(lhs, rhs))),
         BinaryOp::Less | BinaryOp::LessOrEqual | BinaryOp::Greater | BinaryOp::GreaterOrEqual => {
-            let a = require_number(context, lhs)?;
-            let b = require_number(context, rhs)?;
+            let ordering = compare_order(context, lhs, rhs)?;
             let result = match op {
-                BinaryOp::Less => a < b,
-                BinaryOp::LessOrEqual => a <= b,
-                BinaryOp::Greater => a > b,
-                _ => a >= b,
+                BinaryOp::Less => ordering == std::cmp::Ordering::Less,
+                BinaryOp::LessOrEqual => ordering != std::cmp::Ordering::Greater,
+                BinaryOp::Greater => ordering == std::cmp::Ordering::Greater,
+                _ => ordering != std::cmp::Ordering::Less,
             };
             Ok(Value::Boolean(result))
         }
@@ -743,8 +753,54 @@ fn compare_equal(lhs: &Value, rhs: &Value) -> bool {
         (Value::Number(a), Value::Number(b)) => a == b,
         (Value::Text(a), Value::Text(b)) => a == b,
         (Value::Boolean(a), Value::Boolean(b)) => a == b,
+        // Semantica de celda vacia de Excel: `x = ""` es la prueba de vacio
+        // de los metodos importados, y una celda vacia la supera. Un dato
+        // ausente es igual a la cadena vacia y a otro ausente, pero NUNCA a
+        // cero: cero sigue siendo un valor medido.
+        (Value::Missing, Value::Text(t)) | (Value::Text(t), Value::Missing) => t.is_empty(),
+        (Value::Missing, Value::Missing) => true,
         _ => false,
     }
+}
+
+/// Ordena dos valores escalares con el criterio de Excel.
+///
+/// Entre tipos distintos rige el orden total de Excel: numero < texto <
+/// logico. Los metodos importados dependen de el (por ejemplo, `"" > 20` es
+/// verdadero y asi el factor k de un punto sin datos queda en 2, igual que
+/// en el libro original). Dentro de un mismo tipo, el orden natural; el
+/// texto se compara sin distinguir mayusculas, como hace Excel.
+fn compare_order(
+    context: &str,
+    lhs: &Value,
+    rhs: &Value,
+) -> Result<std::cmp::Ordering, EvaluationError> {
+    fn rank(value: &Value) -> Option<u8> {
+        match value {
+            Value::Number(_) => Some(0),
+            Value::Text(_) => Some(1),
+            Value::Boolean(_) => Some(2),
+            _ => None,
+        }
+    }
+    let (Some(a), Some(b)) = (rank(lhs), rank(rhs)) else {
+        return Err(EvaluationError::TypeMismatch {
+            context: context.to_owned(),
+            expected: "valores escalares comparables".to_owned(),
+            received: format!("{} y {}", lhs.type_name(), rhs.type_name()),
+        });
+    };
+    if a != b {
+        return Ok(a.cmp(&b));
+    }
+    Ok(match (lhs, rhs) {
+        (Value::Number(x), Value::Number(y)) => {
+            x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal)
+        }
+        (Value::Text(x), Value::Text(y)) => x.to_lowercase().cmp(&y.to_lowercase()),
+        (Value::Boolean(x), Value::Boolean(y)) => x.cmp(y),
+        _ => std::cmp::Ordering::Equal,
+    })
 }
 
 fn require_number(context: &str, value: &Value) -> Result<f64, EvaluationError> {
