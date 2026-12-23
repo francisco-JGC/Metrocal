@@ -32,6 +32,15 @@ type methodPayload struct {
 	Policy          map[string]any    `json:"policy,omitempty"`
 	Variables       []variablePayload `json:"variables"`
 	ReferenceTables []tablePayload    `json:"reference_tables"`
+	Blocks          []blockPayload    `json:"blocks"`
+}
+
+type blockPayload struct {
+	Name        string            `json:"name"`
+	Columns     []variablePayload `json:"columns"`
+	MinRows     int32             `json:"min_rows"`
+	MaxRows     *int32            `json:"max_rows,omitempty"`
+	Description *string           `json:"description,omitempty"`
 }
 
 type variablePayload struct {
@@ -113,35 +122,58 @@ func asEngineValue(value any) domain.EngineValue {
 	}
 }
 
+// buildVariable traduce una variable del dominio al contrato del motor.
+func buildVariable(variable domain.Variable) variablePayload {
+	payload := variablePayload{
+		Name:            variable.Key,
+		Role:            string(variable.Role),
+		DataType:        string(variable.DataType),
+		Unit:            optional(variable.Unit),
+		Formula:         optional(variable.Formula),
+		Required:        variable.Required,
+		PendingApproval: variable.PendingApproval,
+		TechnicalID:     optional(variable.TechnicalID),
+		Description:     optional(variable.Description),
+	}
+	if variable.ConstantValue != nil {
+		value := asEngineValue(variable.ConstantValue)
+		payload.ConstantValue = &value
+	}
+	if variable.Provenance != nil {
+		payload.Provenance = &provenancePayload{
+			Sheet: variable.Provenance.Sheet,
+			Cell:  variable.Provenance.Cell,
+			Note:  optional(variable.Provenance.Note),
+		}
+	}
+	return payload
+}
+
 // buildMethod traduce la definición del dominio al contrato del motor.
+//
+// Las variables con bloque se agrupan como columnas de su bloque: para el
+// motor no son escalares, son columnas que se ejecutan una vez por fila.
 func buildMethod(definition domain.Definition) methodPayload {
+	byBlock := map[string][]variablePayload{}
 	variables := make([]variablePayload, 0, len(definition.Variables))
 	for _, variable := range definition.Variables {
-		payload := variablePayload{
-			Name:            variable.Key,
-			Role:            string(variable.Role),
-			DataType:        string(variable.DataType),
-			Unit:            optional(variable.Unit),
-			Formula:         optional(variable.Formula),
-			Required:        variable.Required,
-			PendingApproval: variable.PendingApproval,
-			TechnicalID:     optional(variable.TechnicalID),
-			Description:     optional(variable.Description),
+		if variable.BlockName != "" {
+			byBlock[variable.BlockName] = append(byBlock[variable.BlockName], buildVariable(variable))
+			continue
 		}
-		if variable.ConstantValue != nil {
-			value := asEngineValue(variable.ConstantValue)
-			payload.ConstantValue = &value
-		}
-		if variable.Provenance != nil {
-			payload.Provenance = &provenancePayload{
-				Sheet: variable.Provenance.Sheet,
-				Cell:  variable.Provenance.Cell,
-				Note:  optional(variable.Provenance.Note),
-			}
-		}
-		variables = append(variables, payload)
+		variables = append(variables, buildVariable(variable))
 	}
 
+	blocks := make([]blockPayload, 0, len(definition.Blocks))
+	for _, block := range definition.Blocks {
+		blocks = append(blocks, blockPayload{
+			Name:        block.Name,
+			Columns:     byBlock[block.Name],
+			MinRows:     block.MinRows,
+			MaxRows:     block.MaxRows,
+			Description: optional(block.Description),
+		})
+	}
 	tables := make([]tablePayload, 0, len(definition.ReferenceTables))
 	for _, table := range definition.ReferenceTables {
 		columns := make([]tableColumnPayload, 0, len(table.Columns))
@@ -182,6 +214,7 @@ func buildMethod(definition domain.Definition) methodPayload {
 		Policy:          definition.Version.NumericPolicy,
 		Variables:       variables,
 		ReferenceTables: tables,
+		Blocks:          blocks,
 	}
 }
 
@@ -189,6 +222,18 @@ func buildMethod(definition domain.Definition) methodPayload {
 func (a *Adapter) Validate(ctx context.Context, definition domain.Definition) (map[string]any, error) {
 	raw, err := a.client.ValidateMethod(ctx, map[string]any{"method": buildMethod(definition)})
 	if err != nil {
+		var remote *engine.RemoteError
+		if errorsAs(err, &remote) && remote.StatusCode >= 400 && remote.StatusCode < 500 {
+			// El motor rechazó la definición: el detalle ES el resultado de
+			// la validación, no un fallo de transporte. Ocultarlo con un 500
+			// dejaría al editor sin saber qué corregir.
+			detail := map[string]any{}
+			if json.Unmarshal(remote.Body, &detail) != nil {
+				detail["raw"] = string(remote.Body)
+			}
+			detail["valid"] = false
+			return detail, nil
+		}
 		return nil, err
 	}
 	var response map[string]any

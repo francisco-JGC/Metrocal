@@ -17,7 +17,7 @@ use indexmap::IndexMap;
 
 use crate::error::{EvaluationError, Warning};
 use crate::method::{DataType, VariableRole};
-use crate::plan::{CompiledMethod, CompiledStep};
+use crate::plan::{CompiledMethod, CompiledStep, qualified_name};
 use crate::policy::NumericPolicy;
 use crate::registry::{CallContext, FunctionRegistry};
 use crate::table::TableSet;
@@ -35,6 +35,37 @@ pub const FORM_IF_ERROR: &str = "si_error";
 
 /// Formas perezosas, resueltas por el evaluador y no por el catalogo.
 pub const LAZY_FORMS: &[&str] = &[FORM_IF, FORM_IF_ERROR];
+
+/// Ambito de resolucion de variables durante la evaluacion.
+///
+/// Dentro de un bloque, el nombre simple de una columna resuelve al valor de
+/// la **fila actual**; fuera, los nombres resuelven al estado global, donde
+/// cada columna de bloque vive como un array bajo `bloque__columna`.
+pub(crate) struct Scope<'a> {
+    /// Valores de la fila en curso, cuando se evalua una columna de bloque.
+    row: Option<&'a IndexMap<String, Value>>,
+    /// Estado global del metodo.
+    global: &'a IndexMap<String, Value>,
+}
+
+impl<'a> Scope<'a> {
+    fn global(global: &'a IndexMap<String, Value>) -> Self {
+        Self { row: None, global }
+    }
+
+    fn with_row(row: &'a IndexMap<String, Value>, global: &'a IndexMap<String, Value>) -> Self {
+        Self {
+            row: Some(row),
+            global,
+        }
+    }
+
+    fn get(&self, name: &str) -> Option<&Value> {
+        self.row
+            .and_then(|row| row.get(name))
+            .or_else(|| self.global.get(name))
+    }
+}
 
 /// Limites de ejecucion. Protegen al servicio ante definiciones abusivas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,6 +183,7 @@ pub fn evaluate(
     }
 
     let tables = &method.tables;
+    let block_rows = block_row_counts(method, inputs)?;
     let mut provisional: BTreeSet<String> = BTreeSet::new();
     let mut state: IndexMap<String, Value> = IndexMap::with_capacity(method.order.len());
     let mut formatted: IndexMap<String, Value> = IndexMap::with_capacity(method.order.len());
@@ -177,6 +209,7 @@ pub fn evaluate(
             &state,
             registry,
             tables,
+            &block_rows,
             &mut warnings,
             &mut budget,
         )?;
@@ -249,6 +282,66 @@ impl NodeBudget {
     }
 }
 
+/// Determina el numero de filas de cada bloque a partir de las entradas.
+///
+/// Las columnas de entrada de un bloque llegan como arrays bajo su nombre
+/// cualificado. Todas las que esten presentes deben medir lo mismo; el
+/// numero de filas del bloque es esa longitud comun.
+fn block_row_counts(
+    method: &CompiledMethod,
+    inputs: &IndexMap<String, Value>,
+) -> Result<IndexMap<String, usize>, EvaluationError> {
+    let mut rows: IndexMap<String, usize> = IndexMap::new();
+    for block in method.blocks.values() {
+        let mut detected: Option<usize> = None;
+        for column in &block.columns {
+            let qualified = qualified_name(&block.name, column);
+            let Some(value) = inputs.get(&qualified) else {
+                continue;
+            };
+            let Some(items) = value.as_array() else {
+                return Err(EvaluationError::TypeMismatch {
+                    context: qualified,
+                    expected: "array (una posicion por fila del bloque)".to_owned(),
+                    received: value.type_name().to_owned(),
+                });
+            };
+            match detected {
+                None => detected = Some(items.len()),
+                Some(previous) if previous != items.len() => {
+                    return Err(EvaluationError::TypeMismatch {
+                        context: block.name.clone(),
+                        expected: format!("columnas de {previous} filas"),
+                        received: format!("`{qualified}` tiene {}", items.len()),
+                    });
+                }
+                Some(_) => {}
+            }
+        }
+        let count = detected.unwrap_or(0);
+        if count < block.min_rows {
+            return Err(EvaluationError::ExecutionLimit {
+                detail: format!(
+                    "el bloque `{}` exige al menos {} filas y recibio {count}",
+                    block.name, block.min_rows
+                ),
+            });
+        }
+        if let Some(max) = block.max_rows
+            && count > max
+        {
+            return Err(EvaluationError::ExecutionLimit {
+                detail: format!(
+                    "el bloque `{}` admite como maximo {max} filas y recibio {count}",
+                    block.name
+                ),
+            });
+        }
+        rows.insert(block.name.clone(), count);
+    }
+    Ok(rows)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn compute_step(
     step: &CompiledStep,
@@ -256,9 +349,17 @@ fn compute_step(
     state: &IndexMap<String, Value>,
     registry: &dyn FunctionRegistry,
     tables: &TableSet,
+    block_rows: &IndexMap<String, usize>,
     warnings: &mut Vec<Warning>,
     budget: &mut NodeBudget,
 ) -> Result<Value, EvaluationError> {
+    if let Some(block) = &step.block {
+        let rows = block_rows.get(block).copied().unwrap_or(0);
+        return compute_block_column(
+            step, block, rows, inputs, state, registry, tables, warnings, budget,
+        );
+    }
+
     match step.role {
         VariableRole::Constant => Ok(step.constant_value.clone().unwrap_or(Value::Missing)),
         VariableRole::Input => match inputs.get(&step.name) {
@@ -284,8 +385,9 @@ fn compute_step(
                     name: step.name.clone(),
                 });
             };
+            let scope = Scope::global(state);
             let value = eval_expr(
-                expression, &step.name, state, registry, tables, warnings, budget,
+                expression, &step.name, &scope, registry, tables, warnings, budget,
             )?;
             if let Value::Number(n) = value {
                 return Ok(Value::Number(step.policy.apply_intermediate(n)));
@@ -295,9 +397,100 @@ fn compute_step(
     }
 }
 
+/// Evalua una columna de bloque: la misma formula, una vez por fila.
+///
+/// La ejecucion es por columnas en orden topologico; las dependencias de
+/// misma fila ya estan en el estado global como arrays y se indexan por fila.
+#[allow(clippy::too_many_arguments)]
+fn compute_block_column(
+    step: &CompiledStep,
+    block: &str,
+    rows: usize,
+    inputs: &IndexMap<String, Value>,
+    state: &IndexMap<String, Value>,
+    registry: &dyn FunctionRegistry,
+    tables: &TableSet,
+    warnings: &mut Vec<Warning>,
+    budget: &mut NodeBudget,
+) -> Result<Value, EvaluationError> {
+    match step.role {
+        VariableRole::Constant => {
+            // Una constante de bloque replica su valor en todas las filas.
+            let value = step.constant_value.clone().unwrap_or(Value::Missing);
+            Ok(Value::Array(vec![value; rows]))
+        }
+        VariableRole::Input => match inputs.get(&step.name) {
+            Some(Value::Array(items)) => {
+                for item in items {
+                    check_type(&step.name, step.data_type, item)?;
+                }
+                Ok(Value::Array(items.clone()))
+            }
+            Some(other) => Err(EvaluationError::TypeMismatch {
+                context: step.name.clone(),
+                expected: "array (una posicion por fila del bloque)".to_owned(),
+                received: other.type_name().to_owned(),
+            }),
+            None if step.required => Err(EvaluationError::MissingInput {
+                name: step.name.clone(),
+            }),
+            None => {
+                warnings.push(Warning::new(
+                    "entrada_opcional_ausente",
+                    &step.name,
+                    "columna no capturada; cada fila se propaga como ausente",
+                ));
+                Ok(Value::Array(vec![Value::Missing; rows]))
+            }
+        },
+        VariableRole::Intermediate | VariableRole::Result => {
+            let Some(expression) = &step.expression else {
+                return Err(EvaluationError::MissingInput {
+                    name: step.name.clone(),
+                });
+            };
+            let column_name = step.column.as_deref().unwrap_or(&step.name);
+            let mut results = Vec::with_capacity(rows);
+            for index in 0..rows {
+                // Fila actual: cada columna ya calculada del bloque, por su
+                // nombre simple, con el valor de esta fila.
+                let mut row: IndexMap<String, Value> = IndexMap::new();
+                for (name, value) in state {
+                    let Some(prefix) = name.strip_prefix(block) else {
+                        continue;
+                    };
+                    let Some(bare) = prefix.strip_prefix("__") else {
+                        continue;
+                    };
+                    if let Some(items) = value.as_array() {
+                        row.insert(
+                            bare.to_owned(),
+                            items.get(index).cloned().unwrap_or(Value::Missing),
+                        );
+                    }
+                }
+                let context = format!("{}[{index}]", step.name);
+                let scope = Scope::with_row(&row, state);
+                let value = eval_expr(
+                    expression, &context, &scope, registry, tables, warnings, budget,
+                )?;
+                let value = if let Value::Number(n) = value {
+                    Value::Number(step.policy.apply_intermediate(n))
+                } else {
+                    value
+                };
+                results.push(value);
+            }
+            let _ = column_name;
+            Ok(Value::Array(results))
+        }
+    }
+}
+
 fn publish(value: &Value, policy: &NumericPolicy) -> Value {
     match value {
         Value::Number(n) => Value::Number(policy.apply_output(*n)),
+        Value::Array(items) => Value::Array(items.iter().map(|v| publish(v, policy)).collect()),
         other => other.clone(),
     }
 }
@@ -328,7 +521,7 @@ fn check_type(context: &str, expected: DataType, value: &Value) -> Result<(), Ev
 fn eval_expr(
     expression: &Expr,
     context: &str,
-    state: &IndexMap<String, Value>,
+    scope: &Scope<'_>,
     registry: &dyn FunctionRegistry,
     tables: &TableSet,
     warnings: &mut Vec<Warning>,
@@ -340,23 +533,23 @@ fn eval_expr(
         Expr::Number { value, .. } => Ok(Value::Number(*value)),
         Expr::Text { value, .. } => Ok(Value::Text(value.clone())),
         Expr::Boolean { value, .. } => Ok(Value::Boolean(*value)),
-        Expr::Variable { name, .. } => Ok(state.get(name).cloned().unwrap_or(Value::Missing)),
+        Expr::Variable { name, .. } => Ok(scope.get(name).cloned().unwrap_or(Value::Missing)),
         Expr::Call { name, args, .. } => {
             if LAZY_FORMS.contains(&name.as_str()) {
                 return eval_lazy_form(
-                    name, args, context, state, registry, tables, warnings, budget,
+                    name, args, context, scope, registry, tables, warnings, budget,
                 );
             }
             let mut evaluated = Vec::with_capacity(args.len());
             for arg in args {
                 evaluated.push(eval_expr(
-                    arg, context, state, registry, tables, warnings, budget,
+                    arg, context, scope, registry, tables, warnings, budget,
                 )?);
             }
             registry.call(name, &evaluated, &CallContext::new(context, tables))
         }
         Expr::Unary { op, operand, .. } => {
-            let value = eval_expr(operand, context, state, registry, tables, warnings, budget)?;
+            let value = eval_expr(operand, context, scope, registry, tables, warnings, budget)?;
             if value.is_absent() {
                 warn_absent(context, &value, warnings);
                 return Ok(value);
@@ -375,8 +568,8 @@ fn eval_expr(
         Expr::Binary {
             op, left, right, ..
         } => {
-            let lhs = eval_expr(left, context, state, registry, tables, warnings, budget)?;
-            let rhs = eval_expr(right, context, state, registry, tables, warnings, budget)?;
+            let lhs = eval_expr(left, context, scope, registry, tables, warnings, budget)?;
+            let rhs = eval_expr(right, context, scope, registry, tables, warnings, budget)?;
             if lhs.is_absent() {
                 warn_absent(context, &lhs, warnings);
                 return Ok(lhs);
@@ -396,7 +589,7 @@ fn eval_lazy_form(
     name: &str,
     args: &[Expr],
     context: &str,
-    state: &IndexMap<String, Value>,
+    scope: &Scope<'_>,
     registry: &dyn FunctionRegistry,
     tables: &TableSet,
     warnings: &mut Vec<Warning>,
@@ -412,7 +605,7 @@ fn eval_lazy_form(
                 });
             };
             let decision = eval_expr(
-                condition, context, state, registry, tables, warnings, budget,
+                condition, context, scope, registry, tables, warnings, budget,
             )?;
             if decision.is_absent() {
                 warn_absent(context, &decision, warnings);
@@ -422,9 +615,9 @@ fn eval_lazy_form(
             // Solo se evalua la rama tomada: la otra puede contener una
             // division por cero perfectamente legitima.
             match (taken, args.get(2)) {
-                (true, _) => eval_expr(on_true, context, state, registry, tables, warnings, budget),
+                (true, _) => eval_expr(on_true, context, scope, registry, tables, warnings, budget),
                 (false, Some(on_false)) => {
-                    eval_expr(on_false, context, state, registry, tables, warnings, budget)
+                    eval_expr(on_false, context, scope, registry, tables, warnings, budget)
                 }
                 (false, None) => Ok(Value::NotApplicable),
             }
@@ -437,7 +630,7 @@ fn eval_lazy_form(
                     detail: "se esperaban la expresion y su alternativa".to_owned(),
                 });
             };
-            match eval_expr(attempt, context, state, registry, tables, warnings, budget) {
+            match eval_expr(attempt, context, scope, registry, tables, warnings, budget) {
                 Ok(value) => Ok(value),
                 Err(error) => {
                     // El error se captura, pero **no** se silencia: queda en
@@ -447,7 +640,7 @@ fn eval_lazy_form(
                         context,
                         format!("se aplico la alternativa de `si_error` tras: {error}"),
                     ));
-                    eval_expr(fallback, context, state, registry, tables, warnings, budget)
+                    eval_expr(fallback, context, scope, registry, tables, warnings, budget)
                 }
             }
         }

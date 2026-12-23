@@ -43,13 +43,15 @@ RETURNING *;
 INSERT INTO metrocal.method_variable (
     version_id, key, technical_id, role, data_type, unit, formula,
     constant_value, required, pending_approval, description,
-    provenance_sheet, provenance_cell, provenance_note, display_order
+    provenance_sheet, provenance_cell, provenance_note, display_order,
+    block_name
 ) VALUES (
     @version_id, @key, @technical_id, @role, @data_type, @unit, @formula,
     @constant_value, @required, @pending_approval, @description,
-    @provenance_sheet, @provenance_cell, @provenance_note, @display_order
+    @provenance_sheet, @provenance_cell, @provenance_note, @display_order,
+    @block_name
 )
-ON CONFLICT (version_id, key) DO UPDATE SET
+ON CONFLICT (version_id, block_name, key) DO UPDATE SET
     technical_id = EXCLUDED.technical_id,
     role = EXCLUDED.role,
     data_type = EXCLUDED.data_type,
@@ -72,7 +74,7 @@ ORDER BY display_order, key;
 
 -- name: GetVariable :one
 SELECT * FROM metrocal.method_variable
-WHERE version_id = @version_id AND key = @key;
+WHERE version_id = @version_id AND block_name = @block_name AND key = @key;
 
 -- name: UpdateVariableFormula :one
 UPDATE metrocal.method_variable
@@ -82,7 +84,7 @@ RETURNING *;
 
 -- name: DeleteVariable :exec
 DELETE FROM metrocal.method_variable
-WHERE version_id = @version_id AND key = @key;
+WHERE version_id = @version_id AND block_name = @block_name AND key = @key;
 
 -- name: UpsertReferenceTable :one
 INSERT INTO metrocal.reference_table (
@@ -132,3 +134,23 @@ ORDER BY s.display_order, f.display_order;
 
 -- name: DeleteFormFieldsBySection :exec
 DELETE FROM metrocal.form_field WHERE section_id = @section_id;
+
+-- name: UpsertBlock :one
+INSERT INTO metrocal.method_block (
+    version_id, name, min_rows, max_rows, description, display_order
+) VALUES (@version_id, @name, @min_rows, @max_rows, @description, @display_order)
+ON CONFLICT (version_id, name) DO UPDATE SET
+    min_rows = EXCLUDED.min_rows,
+    max_rows = EXCLUDED.max_rows,
+    description = EXCLUDED.description,
+    display_order = EXCLUDED.display_order
+RETURNING *;
+
+-- name: ListBlocks :many
+SELECT * FROM metrocal.method_block
+WHERE version_id = @version_id
+ORDER BY display_order, name;
+
+-- name: DeleteBlock :exec
+DELETE FROM metrocal.method_block
+WHERE version_id = @version_id AND name = @name;

@@ -121,6 +121,21 @@ func (q *Queries) CreateVersion(ctx context.Context, arg CreateVersionParams) (M
 	return i, err
 }
 
+const deleteBlock = `-- name: DeleteBlock :exec
+DELETE FROM metrocal.method_block
+WHERE version_id = $1 AND name = $2
+`
+
+type DeleteBlockParams struct {
+	VersionID pgtype.UUID
+	Name      string
+}
+
+func (q *Queries) DeleteBlock(ctx context.Context, arg DeleteBlockParams) error {
+	_, err := q.db.Exec(ctx, deleteBlock, arg.VersionID, arg.Name)
+	return err
+}
+
 const deleteFormFieldsBySection = `-- name: DeleteFormFieldsBySection :exec
 DELETE FROM metrocal.form_field WHERE section_id = $1
 `
@@ -132,16 +147,17 @@ func (q *Queries) DeleteFormFieldsBySection(ctx context.Context, sectionID pgtyp
 
 const deleteVariable = `-- name: DeleteVariable :exec
 DELETE FROM metrocal.method_variable
-WHERE version_id = $1 AND key = $2
+WHERE version_id = $1 AND block_name = $2 AND key = $3
 `
 
 type DeleteVariableParams struct {
 	VersionID pgtype.UUID
+	BlockName string
 	Key       string
 }
 
 func (q *Queries) DeleteVariable(ctx context.Context, arg DeleteVariableParams) error {
-	_, err := q.db.Exec(ctx, deleteVariable, arg.VersionID, arg.Key)
+	_, err := q.db.Exec(ctx, deleteVariable, arg.VersionID, arg.BlockName, arg.Key)
 	return err
 }
 
@@ -207,17 +223,18 @@ func (q *Queries) GetMethodByCode(ctx context.Context, code string) (MetrocalCal
 }
 
 const getVariable = `-- name: GetVariable :one
-SELECT id, version_id, key, technical_id, role, data_type, unit, formula, constant_value, required, pending_approval, description, provenance_sheet, provenance_cell, provenance_note, display_order, created_at, updated_at FROM metrocal.method_variable
-WHERE version_id = $1 AND key = $2
+SELECT id, version_id, key, technical_id, role, data_type, unit, formula, constant_value, required, pending_approval, description, provenance_sheet, provenance_cell, provenance_note, display_order, created_at, updated_at, block_name FROM metrocal.method_variable
+WHERE version_id = $1 AND block_name = $2 AND key = $3
 `
 
 type GetVariableParams struct {
 	VersionID pgtype.UUID
+	BlockName string
 	Key       string
 }
 
 func (q *Queries) GetVariable(ctx context.Context, arg GetVariableParams) (MetrocalMethodVariable, error) {
-	row := q.db.QueryRow(ctx, getVariable, arg.VersionID, arg.Key)
+	row := q.db.QueryRow(ctx, getVariable, arg.VersionID, arg.BlockName, arg.Key)
 	var i MetrocalMethodVariable
 	err := row.Scan(
 		&i.ID,
@@ -238,6 +255,7 @@ func (q *Queries) GetVariable(ctx context.Context, arg GetVariableParams) (Metro
 		&i.DisplayOrder,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BlockName,
 	)
 	return i, err
 }
@@ -263,6 +281,41 @@ func (q *Queries) GetVersion(ctx context.Context, id pgtype.UUID) (MetrocalMetho
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const listBlocks = `-- name: ListBlocks :many
+SELECT id, version_id, name, min_rows, max_rows, description, display_order, created_at FROM metrocal.method_block
+WHERE version_id = $1
+ORDER BY display_order, name
+`
+
+func (q *Queries) ListBlocks(ctx context.Context, versionID pgtype.UUID) ([]MetrocalMethodBlock, error) {
+	rows, err := q.db.Query(ctx, listBlocks, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MetrocalMethodBlock{}
+	for rows.Next() {
+		var i MetrocalMethodBlock
+		if err := rows.Scan(
+			&i.ID,
+			&i.VersionID,
+			&i.Name,
+			&i.MinRows,
+			&i.MaxRows,
+			&i.Description,
+			&i.DisplayOrder,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listFormFieldsByVersion = `-- name: ListFormFieldsByVersion :many
@@ -407,7 +460,7 @@ func (q *Queries) ListReferenceTables(ctx context.Context, versionID pgtype.UUID
 }
 
 const listVariables = `-- name: ListVariables :many
-SELECT id, version_id, key, technical_id, role, data_type, unit, formula, constant_value, required, pending_approval, description, provenance_sheet, provenance_cell, provenance_note, display_order, created_at, updated_at FROM metrocal.method_variable
+SELECT id, version_id, key, technical_id, role, data_type, unit, formula, constant_value, required, pending_approval, description, provenance_sheet, provenance_cell, provenance_note, display_order, created_at, updated_at, block_name FROM metrocal.method_variable
 WHERE version_id = $1
 ORDER BY display_order, key
 `
@@ -440,6 +493,7 @@ func (q *Queries) ListVariables(ctx context.Context, versionID pgtype.UUID) ([]M
 			&i.DisplayOrder,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.BlockName,
 		); err != nil {
 			return nil, err
 		}
@@ -493,7 +547,7 @@ const updateVariableFormula = `-- name: UpdateVariableFormula :one
 UPDATE metrocal.method_variable
 SET formula = $1, pending_approval = $2
 WHERE version_id = $3 AND key = $4
-RETURNING id, version_id, key, technical_id, role, data_type, unit, formula, constant_value, required, pending_approval, description, provenance_sheet, provenance_cell, provenance_note, display_order, created_at, updated_at
+RETURNING id, version_id, key, technical_id, role, data_type, unit, formula, constant_value, required, pending_approval, description, provenance_sheet, provenance_cell, provenance_note, display_order, created_at, updated_at, block_name
 `
 
 type UpdateVariableFormulaParams struct {
@@ -530,6 +584,7 @@ func (q *Queries) UpdateVariableFormula(ctx context.Context, arg UpdateVariableF
 		&i.DisplayOrder,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BlockName,
 	)
 	return i, err
 }
@@ -573,6 +628,50 @@ func (q *Queries) UpdateVersionStatus(ctx context.Context, arg UpdateVersionStat
 		&i.ApprovedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const upsertBlock = `-- name: UpsertBlock :one
+INSERT INTO metrocal.method_block (
+    version_id, name, min_rows, max_rows, description, display_order
+) VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (version_id, name) DO UPDATE SET
+    min_rows = EXCLUDED.min_rows,
+    max_rows = EXCLUDED.max_rows,
+    description = EXCLUDED.description,
+    display_order = EXCLUDED.display_order
+RETURNING id, version_id, name, min_rows, max_rows, description, display_order, created_at
+`
+
+type UpsertBlockParams struct {
+	VersionID    pgtype.UUID
+	Name         string
+	MinRows      int32
+	MaxRows      *int32
+	Description  string
+	DisplayOrder int32
+}
+
+func (q *Queries) UpsertBlock(ctx context.Context, arg UpsertBlockParams) (MetrocalMethodBlock, error) {
+	row := q.db.QueryRow(ctx, upsertBlock,
+		arg.VersionID,
+		arg.Name,
+		arg.MinRows,
+		arg.MaxRows,
+		arg.Description,
+		arg.DisplayOrder,
+	)
+	var i MetrocalMethodBlock
+	err := row.Scan(
+		&i.ID,
+		&i.VersionID,
+		&i.Name,
+		&i.MinRows,
+		&i.MaxRows,
+		&i.Description,
+		&i.DisplayOrder,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -677,13 +776,15 @@ const upsertVariable = `-- name: UpsertVariable :one
 INSERT INTO metrocal.method_variable (
     version_id, key, technical_id, role, data_type, unit, formula,
     constant_value, required, pending_approval, description,
-    provenance_sheet, provenance_cell, provenance_note, display_order
+    provenance_sheet, provenance_cell, provenance_note, display_order,
+    block_name
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7,
     $8, $9, $10, $11,
-    $12, $13, $14, $15
+    $12, $13, $14, $15,
+    $16
 )
-ON CONFLICT (version_id, key) DO UPDATE SET
+ON CONFLICT (version_id, block_name, key) DO UPDATE SET
     technical_id = EXCLUDED.technical_id,
     role = EXCLUDED.role,
     data_type = EXCLUDED.data_type,
@@ -697,7 +798,7 @@ ON CONFLICT (version_id, key) DO UPDATE SET
     provenance_cell = EXCLUDED.provenance_cell,
     provenance_note = EXCLUDED.provenance_note,
     display_order = EXCLUDED.display_order
-RETURNING id, version_id, key, technical_id, role, data_type, unit, formula, constant_value, required, pending_approval, description, provenance_sheet, provenance_cell, provenance_note, display_order, created_at, updated_at
+RETURNING id, version_id, key, technical_id, role, data_type, unit, formula, constant_value, required, pending_approval, description, provenance_sheet, provenance_cell, provenance_note, display_order, created_at, updated_at, block_name
 `
 
 type UpsertVariableParams struct {
@@ -716,6 +817,7 @@ type UpsertVariableParams struct {
 	ProvenanceCell  *string
 	ProvenanceNote  *string
 	DisplayOrder    int32
+	BlockName       string
 }
 
 func (q *Queries) UpsertVariable(ctx context.Context, arg UpsertVariableParams) (MetrocalMethodVariable, error) {
@@ -735,6 +837,7 @@ func (q *Queries) UpsertVariable(ctx context.Context, arg UpsertVariableParams) 
 		arg.ProvenanceCell,
 		arg.ProvenanceNote,
 		arg.DisplayOrder,
+		arg.BlockName,
 	)
 	var i MetrocalMethodVariable
 	err := row.Scan(
@@ -756,6 +859,7 @@ func (q *Queries) UpsertVariable(ctx context.Context, arg UpsertVariableParams) 
 		&i.DisplayOrder,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BlockName,
 	)
 	return i, err
 }

@@ -100,6 +100,7 @@ fn chain(n: usize) -> MethodDefinition {
         policy: NumericPolicy::default(),
         variables,
         reference_tables: Vec::new(),
+        blocks: Vec::new(),
     }
 }
 

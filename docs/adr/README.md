@@ -21,3 +21,4 @@ lo sustituye.
 | [0010](0010-versiones-de-herramientas-frontend.md) | TypeScript 5.9 y oxlint en el frontend | Aceptada |
 | [0011](0011-ubicacion-de-herramientas-python.md) | Herramientas de Python fuera de `packages/` | Aceptada |
 | [0012](0012-vocabulario-del-dsl-en-espanol.md) | El vocabulario del DSL va en español | Aceptada |
+| [0013](0013-identidad-de-variables-por-bloque.md) | La identidad de una variable incluye su bloque | Aceptada |

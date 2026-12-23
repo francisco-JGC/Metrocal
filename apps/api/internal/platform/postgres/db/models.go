@@ -238,6 +238,17 @@ type MetrocalFormSection struct {
 	DisplayOrder int32
 }
 
+type MetrocalMethodBlock struct {
+	ID           pgtype.UUID
+	VersionID    pgtype.UUID
+	Name         string
+	MinRows      int32
+	MaxRows      *int32
+	Description  string
+	DisplayOrder int32
+	CreatedAt    pgtype.Timestamptz
+}
+
 type MetrocalMethodVariable struct {
 	ID              pgtype.UUID
 	VersionID       pgtype.UUID
@@ -257,6 +268,7 @@ type MetrocalMethodVariable struct {
 	DisplayOrder    int32
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
+	BlockName       string
 }
 
 // Version de un metodo. Aprobada es inmutable: el disparador lo impide.

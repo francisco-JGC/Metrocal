@@ -25,8 +25,20 @@ impl DependencyGraph {
     }
 
     /// Declara una variable y sus dependencias directas.
+    ///
+    /// Las dependencias repetidas se descartan conservando el orden de la
+    /// primera aparicion: una formula que menciona dos veces la misma
+    /// variable depende de ella una sola vez. Sin esta deduplicacion el
+    /// grado de entrada quedaba inflado y el orden topologico reportaba un
+    /// ciclo inexistente.
     pub fn add(&mut self, name: impl Into<String>, dependencies: Vec<String>) {
-        self.edges.insert(name.into(), dependencies);
+        let mut unique: Vec<String> = Vec::with_capacity(dependencies.len());
+        for dependency in dependencies {
+            if !unique.contains(&dependency) {
+                unique.push(dependency);
+            }
+        }
+        self.edges.insert(name.into(), unique);
     }
 
     /// Variables declaradas, en orden de declaracion.
@@ -258,6 +270,19 @@ mod tests {
             g.topological_order(),
             Err(DefinitionError::CircularDependency { .. })
         ));
+    }
+
+    #[test]
+    fn a_repeated_dependency_does_not_fabricate_a_cycle() {
+        // `si((x == ""), "", (x - y))` menciona `x` dos veces: la variable
+        // depende de `x` una sola vez y el orden topologico debe existir.
+        let g = graph(&[("x", &[]), ("y", &[]), ("d", &["x", "x", "y"])]);
+        let order = g.topological_order().expect("orden topologico");
+        assert_eq!(order, vec!["x", "y", "d"]);
+        assert_eq!(
+            g.dependencies_of("d"),
+            Some(&["x".to_owned(), "y".to_owned()][..])
+        );
     }
 
     #[test]

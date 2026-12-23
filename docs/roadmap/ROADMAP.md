@@ -113,6 +113,60 @@ cálculo real, traza auditable y PDF preliminar.
 3. Constructor de formularios y React Flow.
 4. Perfiles de certificado parametrizados.
 
+## Fase 2B — Procesamiento metrológico real · **PARCIAL (cadena F-M ejecutando)**
+
+Ejecutada el 23 de diciembre de 2026. La cadena de incertidumbre de
+NI-MCIT-B-01 **calcula de extremo a extremo** en la plataforma: bloques
+repetibles → presupuesto de incertidumbre → grados de libertad efectivos →
+factor de cobertura (tabla k real) → incertidumbre expandida → CMC.
+
+### Entregado y verificado
+
+- **Motor**: bloques repetibles (`BlockDef`, ejecución vectorizada por
+  columna con contexto de fila), funciones `columna`, `excluir`, `elemento`,
+  modos de búsqueda `exacta/ascendente/descendente`, y corrección del grafo:
+  una dependencia repetida ya no fabrica un ciclo inexistente. 93 pruebas.
+- **Traductor v2** (contextos de fila, tablas estructuradas, rangos ligados,
+  rangos estáticos materializados, nombres definidos): **85,4 % traducida**
+  (7 907 / 9 264; antes 14,2 %). Calibración 81,6 %, BD Patron 100 %.
+- **Identidad de variables por bloque** (`(versión, bloque, clave)`,
+  migración 00005, ADR 0013): columnas homónimas de bloques distintos
+  conviven como en la hoja original.
+- **Importador de la cadena** (`metrocal-re import-chain` + `scripts/load-chain.py`):
+  3 bloques, 62 variables (24 fórmulas de cadena, 0 bloqueadas), 27 tablas
+  materializadas (incluida la tabla k de E69:Y70 con su fila de etiquetas
+  descartada y anotada), todo `pending_approval`.
+- **Ejecución extremo a extremo** con datos sintéticos: 61 celdas-fórmula del
+  original ejecutadas; 7 resultados finales contrastados a mano (u_rep,
+  u_ecc, u combinada, neff, k en ambas ramas, U expandida, CMC).
+- **Frontend**: captura de series (`number_array` y columnas de bloque, claves
+  calificadas `bloque__columna`), tipos `Block`/`block_name`. 14 pruebas.
+- La validación del motor ya no se oculta tras un 500: el rechazo del motor
+  es el resultado de la validación.
+- Métricas de 5 niveles en `outputs/NI-MCIT-B-01/metrics/final-fase2b.json`
+  (confidencial, no versionado).
+
+### Primera dependencia pendiente por resultado final
+
+| Resultado | Primera dependencia que falta |
+|-----------|-------------------------------|
+| u_rep, u_ecc, u combinada, neff, k, U expandida | **sigma_c1/sigma_D1/sigma_b1/sigma_conv1**: salen de la composición de masas (BD Patron + densidad del aire), subproceso aún no importado; hoy son entradas manuales provisionales |
+| masa convencional por punto (linealidad C23:C33) | fórmula con `CHOOSE` por punto, sin modelar; hoy la columna se captura |
+| masa del punto de excentricidad (C50) | ídem (`CHOOSE`) |
+| CMC fila completa | solo M16 importada; J16 es entrada manual |
+| Certificado con estos resultados | plantillas de presentación (subproceso N-O) sin conectar a la cadena |
+
+### Lo que NO se hizo
+
+- Composición de masas, densidad del aire y convección (subprocesos C-E):
+  sus σ entran a mano, marcadas provisionales.
+- Paneles de edición de bloques y captura por filas en la web (§12-13 de la
+  especificación): el soporte es a nivel de tipos y conversión de valores.
+- Validación contra recalculación del libro original con los mismos datos
+  (fase 3): lo contrastado a mano son 7 resultados finales.
+- LOOKUP (50), SUBTOTAL (10) y los VLOOKUP sobre rangos con fórmulas (570)
+  siguen bloqueados en traducción, con motivo registrado.
+
 ## Fase 3 — Validación matemática y equivalencia
 
 Depende de la fase 1. Comparación contra casos históricos aprobados,

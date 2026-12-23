@@ -81,6 +81,7 @@ fn method(variables: Vec<VariableDef>) -> MethodDefinition {
         policy: NumericPolicy::default(),
         variables,
         reference_tables: Vec::new(),
+        blocks: Vec::new(),
     }
 }
 
@@ -390,6 +391,7 @@ fn method_with_tables(
         policy: NumericPolicy::default(),
         variables,
         reference_tables: tables,
+        blocks: Vec::new(),
     }
 }
 
@@ -597,4 +599,309 @@ fn a_key_that_is_not_found_is_not_applicable_not_an_error() {
     .expect("valida");
 
     assert_eq!(outcome.value("masa"), Some(&Value::NotApplicable));
+}
+
+// ---------------------------------------------------------------------------
+// Bloques repetibles y contexto de fila (fase 2B)
+// ---------------------------------------------------------------------------
+
+use calculation_core::method::BlockDef;
+
+fn block_column(name: &str, role: VariableRole, formula: Option<&str>) -> VariableDef {
+    VariableDef {
+        name: name.to_owned(),
+        role,
+        data_type: DataType::Number,
+        unit: None,
+        formula: formula.map(ToOwned::to_owned),
+        constant_value: None,
+        required: true,
+        policy: None,
+        provenance: None,
+        description: None,
+        pending_approval: false,
+        technical_id: None,
+    }
+}
+
+fn array_of(values: &[f64]) -> Value {
+    Value::Array(values.iter().map(|v| Value::Number(*v)).collect())
+}
+
+/// Metodo con un bloque de repetibilidad: la estructura real del piloto.
+fn repeatability_method() -> MethodDefinition {
+    MethodDefinition {
+        method_code: "PRUEBA-01".to_owned(),
+        version_id: "v1".to_owned(),
+        policy: NumericPolicy::default(),
+        reference_tables: Vec::new(),
+        blocks: vec![BlockDef {
+            name: "rep".to_owned(),
+            columns: vec![
+                block_column("con_carga", VariableRole::Input, None),
+                block_column("sin_carga", VariableRole::Input, None),
+                // La formula referencia columnas de la MISMA fila por su
+                // nombre simple: es el equivalente de `[#This Row]`.
+                block_column(
+                    "diferencia",
+                    VariableRole::Intermediate,
+                    Some("con_carga - sin_carga"),
+                ),
+            ],
+            min_rows: 0,
+            max_rows: Some(10),
+            description: None,
+        }],
+        variables: vec![
+            // La agregacion consume la columna publicada como array.
+            variable(
+                "u_rep",
+                VariableRole::Result,
+                Some(
+                    "desv_est_muestral(excluir(rep__diferencia, 0)) / \
+                     raiz(cuenta(excluir(rep__diferencia, 0)))",
+                ),
+            ),
+        ],
+    }
+}
+
+#[test]
+fn a_block_column_runs_the_same_formula_once_per_row() {
+    let compiled = match CompiledMethod::compile(&repeatability_method(), &StandardFunctions) {
+        Ok(compiled) => compiled,
+        Err(errors) => panic!("deberia compilar: {errors:?}"),
+    };
+    let inputs: IndexMap<String, Value> = [
+        (
+            "rep__con_carga".to_owned(),
+            array_of(&[100.1, 100.2, 100.1]),
+        ),
+        ("rep__sin_carga".to_owned(), array_of(&[0.0, 0.1, 0.0])),
+    ]
+    .into_iter()
+    .collect();
+
+    let outcome = evaluate(
+        &compiled,
+        &inputs,
+        &StandardFunctions,
+        &mut NullObserver,
+        ExecutionLimits::default(),
+    )
+    .expect("valida");
+
+    // En binary64, 100.2 - 0.1 NO es exactamente 100.1: el motor debe
+    // reproducir la aritmetica real, artefactos incluidos.
+    assert_eq!(
+        outcome.value("rep__diferencia"),
+        Some(&array_of(&[100.1 - 0.0, 100.2 - 0.1, 100.1 - 0.0]))
+    );
+}
+
+#[test]
+fn an_aggregation_consumes_the_published_block_column() {
+    let compiled = match CompiledMethod::compile(&repeatability_method(), &StandardFunctions) {
+        Ok(compiled) => compiled,
+        Err(errors) => panic!("deberia compilar: {errors:?}"),
+    };
+    // Cinco mediciones iguales dos a dos: s = desviacion muestral conocida.
+    let inputs: IndexMap<String, Value> = [
+        (
+            "rep__con_carga".to_owned(),
+            array_of(&[2.0, 4.0, 4.0, 4.0, 5.0]),
+        ),
+        (
+            "rep__sin_carga".to_owned(),
+            array_of(&[0.0, 0.0, 0.0, 0.0, 0.0]),
+        ),
+    ]
+    .into_iter()
+    .collect();
+
+    let outcome = evaluate(
+        &compiled,
+        &inputs,
+        &StandardFunctions,
+        &mut NullObserver,
+        ExecutionLimits::default(),
+    )
+    .expect("valida");
+
+    let expected_s = ([2.0f64, 4.0, 4.0, 4.0, 5.0]
+        .iter()
+        .map(|x| (x - 3.8f64).powi(2))
+        .sum::<f64>()
+        / 4.0)
+        .sqrt();
+    let expected = expected_s / 5.0f64.sqrt();
+    let got = outcome
+        .value("u_rep")
+        .and_then(Value::as_number)
+        .expect("numero");
+    assert!((got - expected).abs() < 1e-12, "{got} != {expected}");
+}
+
+#[test]
+fn zero_measurements_are_excluded_like_the_original_formula() {
+    // El patron de Excel IF(rango<>0, rango) excluye los ceros de la
+    // desviacion. `excluir` reproduce exactamente ese comportamiento.
+    let compiled = match CompiledMethod::compile(&repeatability_method(), &StandardFunctions) {
+        Ok(compiled) => compiled,
+        Err(errors) => panic!("deberia compilar: {errors:?}"),
+    };
+    let inputs: IndexMap<String, Value> = [
+        (
+            "rep__con_carga".to_owned(),
+            array_of(&[2.0, 0.0, 4.0, 0.0, 6.0]),
+        ),
+        (
+            "rep__sin_carga".to_owned(),
+            array_of(&[0.0, 0.0, 0.0, 0.0, 0.0]),
+        ),
+    ]
+    .into_iter()
+    .collect();
+
+    let outcome = evaluate(
+        &compiled,
+        &inputs,
+        &StandardFunctions,
+        &mut NullObserver,
+        ExecutionLimits::default(),
+    )
+    .expect("valida");
+
+    // Solo quedan 2, 4 y 6: s = 2, u = 2 / sqrt(3).
+    let got = outcome
+        .value("u_rep")
+        .and_then(Value::as_number)
+        .expect("numero");
+    assert!((got - 2.0 / 3.0f64.sqrt()).abs() < 1e-12);
+}
+
+#[test]
+fn block_columns_of_different_lengths_are_rejected() {
+    let compiled = match CompiledMethod::compile(&repeatability_method(), &StandardFunctions) {
+        Ok(compiled) => compiled,
+        Err(errors) => panic!("deberia compilar: {errors:?}"),
+    };
+    let inputs: IndexMap<String, Value> = [
+        ("rep__con_carga".to_owned(), array_of(&[1.0, 2.0])),
+        ("rep__sin_carga".to_owned(), array_of(&[0.0])),
+    ]
+    .into_iter()
+    .collect();
+
+    let error = evaluate(
+        &compiled,
+        &inputs,
+        &StandardFunctions,
+        &mut NullObserver,
+        ExecutionLimits::default(),
+    )
+    .expect_err("longitudes distintas deben rechazarse");
+    assert!(matches!(error, EvaluationError::TypeMismatch { .. }));
+}
+
+#[test]
+fn row_limits_of_a_block_are_enforced() {
+    let mut definition = repeatability_method();
+    if let Some(block) = definition.blocks.get_mut(0) {
+        block.min_rows = 3;
+    }
+    let compiled = match CompiledMethod::compile(&definition, &StandardFunctions) {
+        Ok(compiled) => compiled,
+        Err(errors) => panic!("deberia compilar: {errors:?}"),
+    };
+    let inputs: IndexMap<String, Value> = [
+        ("rep__con_carga".to_owned(), array_of(&[1.0, 2.0])),
+        ("rep__sin_carga".to_owned(), array_of(&[0.0, 0.0])),
+    ]
+    .into_iter()
+    .collect();
+
+    let error = evaluate(
+        &compiled,
+        &inputs,
+        &StandardFunctions,
+        &mut NullObserver,
+        ExecutionLimits::default(),
+    )
+    .expect_err("menos filas que el minimo");
+    assert!(matches!(error, EvaluationError::ExecutionLimit { .. }));
+}
+
+#[test]
+fn a_missing_row_propagates_as_missing_not_zero() {
+    let compiled = match CompiledMethod::compile(&repeatability_method(), &StandardFunctions) {
+        Ok(compiled) => compiled,
+        Err(errors) => panic!("deberia compilar: {errors:?}"),
+    };
+    let inputs: IndexMap<String, Value> = [
+        (
+            "rep__con_carga".to_owned(),
+            Value::Array(vec![
+                Value::Number(100.0),
+                Value::Missing,
+                Value::Number(100.2),
+            ]),
+        ),
+        ("rep__sin_carga".to_owned(), array_of(&[0.0, 0.0, 0.0])),
+    ]
+    .into_iter()
+    .collect();
+
+    let outcome = evaluate(
+        &compiled,
+        &inputs,
+        &StandardFunctions,
+        &mut NullObserver,
+        ExecutionLimits::default(),
+    )
+    .expect("valida");
+
+    let Some(Value::Array(items)) = outcome.value("rep__diferencia") else {
+        panic!("se esperaba un array");
+    };
+    assert_eq!(items[1], Value::Missing);
+    assert_eq!(items[2], Value::Number(100.2));
+}
+
+#[test]
+fn a_cycle_between_block_columns_is_rejected() {
+    let mut definition = repeatability_method();
+    if let Some(block) = definition.blocks.get_mut(0) {
+        block
+            .columns
+            .push(block_column("a", VariableRole::Intermediate, Some("b + 1")));
+        block
+            .columns
+            .push(block_column("b", VariableRole::Intermediate, Some("a + 1")));
+    }
+    let errors =
+        CompiledMethod::compile(&definition, &StandardFunctions).expect_err("ciclo entre columnas");
+    assert!(
+        errors
+            .iter()
+            .any(|e| matches!(e, DefinitionError::CircularDependency { .. }))
+    );
+}
+
+#[test]
+fn a_block_column_reference_outside_its_block_must_be_qualified() {
+    let mut definition = repeatability_method();
+    // `diferencia` sin cualificar no existe en el ambito escalar.
+    definition.variables.push(variable(
+        "mal",
+        VariableRole::Result,
+        Some("suma(diferencia)"),
+    ));
+    let errors =
+        CompiledMethod::compile(&definition, &StandardFunctions).expect_err("referencia invalida");
+    assert!(
+        errors
+            .iter()
+            .any(|e| matches!(e, DefinitionError::UnresolvedReference { missing, .. } if missing == "diferencia"))
+    );
 }

@@ -131,6 +131,7 @@ func toVariable(row db.MetrocalMethodVariable) domain.Variable {
 		PendingApproval: row.PendingApproval,
 		Description:     row.Description,
 		DisplayOrder:    row.DisplayOrder,
+		BlockName:       row.BlockName,
 	}
 	if len(row.ConstantValue) > 0 {
 		var value any
@@ -301,6 +302,7 @@ func (r *Repository) UpsertVariable(
 		PendingApproval: variable.PendingApproval,
 		Description:     variable.Description,
 		DisplayOrder:    variable.DisplayOrder,
+		BlockName:       variable.BlockName,
 	}
 	if variable.ConstantValue != nil {
 		encoded, err := json.Marshal(variable.ConstantValue)
@@ -322,12 +324,15 @@ func (r *Repository) UpsertVariable(
 }
 
 // DeleteVariable elimina una variable de una versión.
-func (r *Repository) DeleteVariable(ctx context.Context, versionID, key string) error {
+//
+// El bloque forma parte de la identidad: columnas homónimas de bloques
+// distintos son variables distintas.
+func (r *Repository) DeleteVariable(ctx context.Context, versionID, blockName, key string) error {
 	id, err := uuid(versionID)
 	if err != nil {
 		return err
 	}
-	return translate(r.queries.DeleteVariable(ctx, db.DeleteVariableParams{VersionID: id, Key: key}))
+	return translate(r.queries.DeleteVariable(ctx, db.DeleteVariableParams{VersionID: id, BlockName: blockName, Key: key}))
 }
 
 // --- tablas de referencia --------------------------------------------------
@@ -493,4 +498,63 @@ func (r *Repository) UpsertSection(
 	section.ID = uuidString(row.ID)
 	section.Fields = stored
 	return section, nil
+}
+
+// --- bloques repetibles ------------------------------------------------------
+
+// ListBlocks devuelve los bloques de una versión.
+func (r *Repository) ListBlocks(ctx context.Context, versionID string) ([]domain.Block, error) {
+	id, err := uuid(versionID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.queries.ListBlocks(ctx, id)
+	if err != nil {
+		return nil, translate(err)
+	}
+	blocks := make([]domain.Block, 0, len(rows))
+	for _, row := range rows {
+		block := domain.Block{
+			Name:         row.Name,
+			MinRows:      row.MinRows,
+			Description:  row.Description,
+			DisplayOrder: row.DisplayOrder,
+		}
+		if row.MaxRows != nil {
+			block.MaxRows = row.MaxRows
+		}
+		blocks = append(blocks, block)
+	}
+	return blocks, nil
+}
+
+// UpsertBlock crea o actualiza un bloque.
+func (r *Repository) UpsertBlock(
+	ctx context.Context, versionID string, block domain.Block,
+) (domain.Block, error) {
+	id, err := uuid(versionID)
+	if err != nil {
+		return domain.Block{}, err
+	}
+	row, err := r.queries.UpsertBlock(ctx, db.UpsertBlockParams{
+		VersionID:    id,
+		Name:         block.Name,
+		MinRows:      block.MinRows,
+		MaxRows:      block.MaxRows,
+		Description:  block.Description,
+		DisplayOrder: block.DisplayOrder,
+	})
+	if err != nil {
+		return domain.Block{}, translate(err)
+	}
+	stored := domain.Block{
+		Name:         row.Name,
+		MinRows:      row.MinRows,
+		Description:  row.Description,
+		DisplayOrder: row.DisplayOrder,
+	}
+	if row.MaxRows != nil {
+		stored.MaxRows = row.MaxRows
+	}
+	return stored, nil
 }

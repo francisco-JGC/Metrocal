@@ -17,6 +17,7 @@ type Querier interface {
 	CreateRun(ctx context.Context, arg CreateRunParams) (MetrocalCalculationRun, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (MetrocalCalibrationSession, error)
 	CreateVersion(ctx context.Context, arg CreateVersionParams) (MetrocalMethodVersion, error)
+	DeleteBlock(ctx context.Context, arg DeleteBlockParams) error
 	DeleteFormFieldsBySection(ctx context.Context, sectionID pgtype.UUID) error
 	DeleteVariable(ctx context.Context, arg DeleteVariableParams) error
 	GetCertificateDraft(ctx context.Context, id pgtype.UUID) (MetrocalCertificateDraft, error)
@@ -33,6 +34,7 @@ type Querier interface {
 	InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) (InsertAuditEventRow, error)
 	// Historial de un recurso, de lo mas reciente a lo mas antiguo.
 	ListAuditEventsByResource(ctx context.Context, arg ListAuditEventsByResourceParams) ([]MetrocalAuditEvent, error)
+	ListBlocks(ctx context.Context, versionID pgtype.UUID) ([]MetrocalMethodBlock, error)
 	ListCertificateDraftsByRun(ctx context.Context, runID pgtype.UUID) ([]MetrocalCertificateDraft, error)
 	ListFormFieldsByVersion(ctx context.Context, versionID pgtype.UUID) ([]MetrocalFormField, error)
 	ListFormSections(ctx context.Context, versionID pgtype.UUID) ([]MetrocalFormSection, error)
@@ -48,6 +50,7 @@ type Querier interface {
 	// El disparador de la base impide alterar el contenido de una version
 	// aprobada; aqui solo se avanza de estado.
 	UpdateVersionStatus(ctx context.Context, arg UpdateVersionStatusParams) (MetrocalMethodVersion, error)
+	UpsertBlock(ctx context.Context, arg UpsertBlockParams) (MetrocalMethodBlock, error)
 	UpsertFormSection(ctx context.Context, arg UpsertFormSectionParams) (MetrocalFormSection, error)
 	UpsertReferenceTable(ctx context.Context, arg UpsertReferenceTableParams) (MetrocalReferenceTable, error)
 	UpsertVariable(ctx context.Context, arg UpsertVariableParams) (MetrocalMethodVariable, error)

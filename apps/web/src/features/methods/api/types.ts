@@ -70,6 +70,17 @@ export interface Variable {
   description?: string;
   provenance?: Provenance;
   display_order: number;
+  /** Bloque al que pertenece; vacío o ausente para un escalar. */
+  block_name?: string;
+}
+
+/** Bloque repetible: una colección de filas con las mismas columnas. */
+export interface Block {
+  name: string;
+  min_rows: number;
+  max_rows?: number;
+  description?: string;
+  display_order: number;
 }
 
 /** Campo de captura vinculado a una variable. */
@@ -113,6 +124,7 @@ export interface Definition {
   method: Method;
   version: Version;
   variables: Variable[];
+  blocks: Block[];
   reference_tables: ReferenceTable[];
   sections: FormSection[];
 }

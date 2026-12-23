@@ -104,7 +104,9 @@ const SIGNATURES: &[FunctionSignature] = &[
     },
     FunctionSignature {
         name: "desv_est_muestral",
-        min_args: 2,
+        // Un unico argumento es valido cuando es una serie: la exigencia de
+        // "al menos dos valores" se comprueba sobre la serie aplanada.
+        min_args: 1,
         max_args: None,
         description: "desviacion estandar muestral (divisor n-1)",
     },
@@ -160,8 +162,9 @@ const SIGNATURES: &[FunctionSignature] = &[
     FunctionSignature {
         name: "buscar_v",
         min_args: 3,
-        max_args: Some(4),
-        description: "busca una clave en la primera columna de una tabla y devuelve otra columna",
+        max_args: Some(5),
+        description: "busca una clave en una tabla y devuelve otra columna; \
+                      el quinto argumento elige la columna de busqueda",
     },
     FunctionSignature {
         name: "coincidir",
@@ -206,6 +209,25 @@ const SIGNATURES: &[FunctionSignature] = &[
         min_args: 2,
         max_args: Some(3),
         description: "posicion de un texto dentro de otro; 0 si no aparece",
+    },
+    // --- Colecciones y bloques ---
+    FunctionSignature {
+        name: "columna",
+        min_args: 2,
+        max_args: Some(2),
+        description: "devuelve una columna completa de una tabla como serie",
+    },
+    FunctionSignature {
+        name: "excluir",
+        min_args: 2,
+        max_args: Some(2),
+        description: "devuelve la serie sin los elementos iguales al valor indicado",
+    },
+    FunctionSignature {
+        name: "elemento",
+        min_args: 2,
+        max_args: Some(2),
+        description: "devuelve el elemento i-esimo de una serie, empezando en 1",
     },
 ];
 
@@ -264,7 +286,9 @@ impl FunctionRegistry for StandardFunctions {
         match name {
             "convertir" => convertir(args, context),
             "redondear" | "redondear_par" | "truncar" => redondeo(name, args, context),
-            "buscar_v" | "coincidir" | "indice" => table_function(name, args, call),
+            "buscar_v" | "coincidir" | "indice" | "columna" => table_function(name, args, call),
+            "excluir" => excluir(args, context),
+            "elemento" => elemento(args, context),
             "contar_si" => contar_si(args, context),
             "concatenar" => Ok(Value::Text(concatenar(args))),
             "texto_fijo" => texto_fijo(args, context),
@@ -596,6 +620,88 @@ fn approximate_position(
     Ok(found)
 }
 
+/// Modo de una busqueda sobre una columna.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SearchMode {
+    /// Coincidencia exacta.
+    Exact,
+    /// Mayor valor menor o igual que la clave; columna ascendente.
+    Ascending,
+    /// Menor valor mayor o igual que la clave; columna descendente.
+    Descending,
+}
+
+/// Interpreta el argumento de modo de `buscar_v` y `coincidir`.
+///
+/// Por compatibilidad admite un booleano (`verdadero` = exacta, `falso` =
+/// aproximada ascendente, el criterio de Excel) o un texto explicito.
+fn search_mode(
+    value: Option<&Value>,
+    context: &str,
+    function: &str,
+) -> Result<SearchMode, EvaluationError> {
+    match value {
+        None => Ok(SearchMode::Exact),
+        Some(Value::Boolean(true)) => Ok(SearchMode::Exact),
+        Some(Value::Boolean(false)) => Ok(SearchMode::Ascending),
+        Some(Value::Text(text)) => match text.trim().to_lowercase().as_str() {
+            "exacta" => Ok(SearchMode::Exact),
+            "ascendente" => Ok(SearchMode::Ascending),
+            "descendente" => Ok(SearchMode::Descending),
+            other => Err(domain(
+                context,
+                function,
+                &format!(
+                    "modo de busqueda desconocido: `{other}` (use exacta, ascendente o descendente)"
+                ),
+            )),
+        },
+        Some(other) => Err(EvaluationError::TypeMismatch {
+            context: context.to_owned(),
+            expected: format!("booleano o texto de modo para `{function}`"),
+            received: other.type_name().to_owned(),
+        }),
+    }
+}
+
+/// Busqueda aproximada descendente: menor valor mayor o igual que la clave.
+///
+/// Es la semantica de `MATCH(...; -1)` de Excel. Exige la columna ordenada de
+/// forma descendente; si no lo esta, se devuelve un error en lugar del
+/// resultado arbitrario que daria Excel.
+fn descending_position(
+    column: &[&Value],
+    key: &Value,
+    table: &str,
+    context: &str,
+    function: &str,
+) -> Result<Option<usize>, EvaluationError> {
+    let mut found: Option<usize> = None;
+    let mut previous: Option<&Value> = None;
+    for (index, candidate) in column.iter().enumerate() {
+        if let Some(earlier) = previous
+            && compare(earlier, candidate) == Some(std::cmp::Ordering::Less)
+        {
+            return Err(domain(
+                context,
+                function,
+                &format!(
+                    "la busqueda descendente exige la columna ordenada de mayor a \
+                     menor, y la tabla `{table}` no lo esta en la fila {}",
+                    index + 1
+                ),
+            ));
+        }
+        previous = Some(candidate);
+        match compare(candidate, key) {
+            Some(std::cmp::Ordering::Less) => break,
+            Some(_) => found = Some(index + 1),
+            None => {}
+        }
+    }
+    Ok(found)
+}
+
 /// Busqueda exacta: primera coincidencia.
 fn exact_position(column: &[&Value], key: &Value) -> Option<usize> {
     column
@@ -626,7 +732,7 @@ fn table_function(
 ) -> Result<Value, EvaluationError> {
     let context = call.variable;
     match name {
-        // buscar_v(clave, "tabla", columna, exacta)
+        // buscar_v(clave, "tabla", columna_resultado, modo, columna_clave)
         "buscar_v" => {
             let table_id = table_name(args.get(1), context, name)?;
             let table = resolve_table(call, &table_id, context)?;
@@ -641,15 +747,35 @@ fn table_function(
                     ),
                 ));
             }
-            let exact = args.get(3).and_then(Value::as_boolean).unwrap_or(true);
+            let mode = search_mode(args.get(3), context, name)?;
+            // La columna de busqueda es la primera salvo que se indique otra:
+            // los rangos de Excel como `tbl[[ColB]:[ColF]]` buscan en ColB.
+            let key_column = match args.get(4) {
+                None => 1,
+                Some(_) => positive_index(args.get(4), context, name, "columna de clave")?,
+            };
+            if key_column > table.width() {
+                return Err(domain(
+                    context,
+                    name,
+                    &format!(
+                        "la tabla `{table_id}` tiene {} columnas y la clave se busco en la {key_column}",
+                        table.width()
+                    ),
+                ));
+            }
             let key = args
                 .first()
                 .ok_or_else(|| domain(context, name, "falta la clave de busqueda"))?;
-            let first = table.column(1);
-            let position = if exact {
-                exact_position(&first, key)
-            } else {
-                approximate_position(&first, key, &table_id, context, name)?
+            let haystack = table.column(key_column);
+            let position = match mode {
+                SearchMode::Exact => exact_position(&haystack, key),
+                SearchMode::Ascending => {
+                    approximate_position(&haystack, key, &table_id, context, name)?
+                }
+                SearchMode::Descending => {
+                    descending_position(&haystack, key, &table_id, context, name)?
+                }
             };
             match position {
                 // No encontrar una clave NO es un error del motor: es un dato
@@ -693,6 +819,26 @@ fn table_function(
                     &format!("la tabla `{table_id}` no tiene la celda ({row}, {column})"),
                 )
             })
+        }
+        // columna("tabla", indice): la columna completa como serie, para
+        // alimentar agregaciones (suma, promedio, desviacion...).
+        "columna" => {
+            let table_id = table_name(args.first(), context, name)?;
+            let table = resolve_table(call, &table_id, context)?;
+            let column = positive_index(args.get(1), context, name, "columna")?;
+            if column > table.width() {
+                return Err(domain(
+                    context,
+                    name,
+                    &format!(
+                        "la tabla `{table_id}` tiene {} columnas y se pidio la {column}",
+                        table.width()
+                    ),
+                ));
+            }
+            Ok(Value::Array(
+                table.column(column).into_iter().cloned().collect(),
+            ))
         }
         other => Err(domain(context, other, "funcion de tabla no reconocida")),
     }
@@ -812,6 +958,56 @@ fn buscar_texto(args: &[Value], context: &str) -> Result<Value, EvaluationError>
         .and_then(|slice| slice.find(&lower_needle))
         .map_or(0, |position| position + start + 1);
     Ok(Value::Number(found as f64))
+}
+
+/// `excluir(serie, valor)`: la serie sin los elementos iguales al valor.
+///
+/// Es la traduccion fiel del patron de Excel `IF(rango<>0, rango)` dentro de
+/// una agregacion: filtra los ceros antes de agregar. Los huecos (`ausente`)
+/// se conservan tal cual, porque las agregaciones ya saben omitirlos sin
+/// contarlos como cero.
+fn excluir(args: &[Value], context: &str) -> Result<Value, EvaluationError> {
+    let (Some(series), Some(criterion)) = (args.first(), args.get(1)) else {
+        return Err(domain(
+            context,
+            "excluir",
+            "se esperaban la serie y el valor",
+        ));
+    };
+    let items: Vec<Value> = match series {
+        Value::Array(values) => values.clone(),
+        single => vec![single.clone()],
+    };
+    let kept: Vec<Value> = items
+        .into_iter()
+        .filter(|value| compare(value, criterion) != Some(std::cmp::Ordering::Equal))
+        .collect();
+    Ok(Value::Array(kept))
+}
+
+/// `elemento(serie, indice)`: el elemento i-esimo, con indice en base 1.
+///
+/// Es la traduccion de las referencias absolutas a una fila concreta dentro
+/// de un bloque, como `$G$51` (la primera posicion de la excentricidad).
+fn elemento(args: &[Value], context: &str) -> Result<Value, EvaluationError> {
+    let Some(series) = args.first() else {
+        return Err(domain(context, "elemento", "falta la serie"));
+    };
+    let index = positive_index(args.get(1), context, "elemento", "indice")?;
+    let items: Vec<&Value> = match series {
+        Value::Array(values) => values.iter().collect(),
+        single => vec![single],
+    };
+    items.get(index - 1).map(|v| (*v).clone()).ok_or_else(|| {
+        domain(
+            context,
+            "elemento",
+            &format!(
+                "la serie tiene {} elementos y se pidio el {index}",
+                items.len()
+            ),
+        )
+    })
 }
 
 #[cfg(test)]

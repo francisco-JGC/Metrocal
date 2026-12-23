@@ -85,11 +85,16 @@ func (s *Service) GetDefinition(ctx context.Context, versionID string) (domain.D
 	if err != nil {
 		return domain.Definition{}, err
 	}
+	blocks, err := s.repository.ListBlocks(ctx, versionID)
+	if err != nil {
+		return domain.Definition{}, err
+	}
 	return domain.Definition{
 		Method:          method,
 		Version:         version,
 		Variables:       variables,
 		ReferenceTables: tables,
+		Blocks:          blocks,
 		Sections:        sections,
 	}, nil
 }
@@ -130,6 +135,11 @@ func (s *Service) CloneVersion(
 	}
 	for _, table := range source.ReferenceTables {
 		if _, err := s.repository.UpsertReferenceTable(ctx, created.ID, table); err != nil {
+			return domain.Version{}, err
+		}
+	}
+	for _, block := range source.Blocks {
+		if _, err := s.repository.UpsertBlock(ctx, created.ID, block); err != nil {
 			return domain.Version{}, err
 		}
 	}
@@ -194,23 +204,37 @@ type DependencyImpact struct {
 //
 // Las dependencias se obtienen del texto de las fórmulas; la validación
 // autoritativa la hace el motor al compilar.
-func (s *Service) Impact(ctx context.Context, versionID, key string) (DependencyImpact, error) {
+func (s *Service) Impact(ctx context.Context, versionID, blockName, key string) (DependencyImpact, error) {
 	variables, err := s.repository.ListVariables(ctx, versionID)
 	if err != nil {
 		return DependencyImpact{}, err
 	}
+	// Una columna de bloque se menciona sin calificar dentro de su propio
+	// bloque y como `bloque__columna` desde cualquier otra fórmula.
+	mentioned := func(variable domain.Variable, target domain.Variable) bool {
+		if variable.Formula == "" {
+			return false
+		}
+		if target.BlockName != "" && mentions(variable.Formula, target.BlockName+"__"+target.Key) {
+			return true
+		}
+		if target.BlockName == variable.BlockName && mentions(variable.Formula, target.Key) {
+			return true
+		}
+		// Un escalar también es visible sin calificar desde las columnas.
+		return target.BlockName == "" && mentions(variable.Formula, target.Key)
+	}
+	same := func(v domain.Variable) bool { return v.Key == key && v.BlockName == blockName }
+	target := domain.Variable{Key: key, BlockName: blockName}
 	impact := DependencyImpact{Variable: key, UsedBy: []string{}, DependsOn: []string{}}
 	for _, variable := range variables {
-		if variable.Formula == "" {
-			continue
+		if mentioned(variable, target) && !same(variable) {
+			impact.UsedBy = append(impact.UsedBy, qualifiedKey(variable))
 		}
-		if mentions(variable.Formula, key) && variable.Key != key {
-			impact.UsedBy = append(impact.UsedBy, variable.Key)
-		}
-		if variable.Key == key {
+		if same(variable) {
 			for _, candidate := range variables {
-				if candidate.Key != key && mentions(variable.Formula, candidate.Key) {
-					impact.DependsOn = append(impact.DependsOn, candidate.Key)
+				if !same(candidate) && mentioned(variable, candidate) {
+					impact.DependsOn = append(impact.DependsOn, qualifiedKey(candidate))
 				}
 			}
 		}
@@ -218,6 +242,14 @@ func (s *Service) Impact(ctx context.Context, versionID, key string) (Dependency
 	slices.Sort(impact.UsedBy)
 	slices.Sort(impact.DependsOn)
 	return impact, nil
+}
+
+// qualifiedKey es el nombre con el que el motor publica la variable.
+func qualifiedKey(variable domain.Variable) string {
+	if variable.BlockName == "" {
+		return variable.Key
+	}
+	return variable.BlockName + "__" + variable.Key
 }
 
 // mentions indica si una fórmula referencia un identificador completo.
@@ -246,18 +278,31 @@ func isIdentifierRune(value rune) bool {
 }
 
 // DeleteVariable elimina una variable si nadie depende de ella.
-func (s *Service) DeleteVariable(ctx context.Context, versionID, key string) error {
+func (s *Service) DeleteVariable(ctx context.Context, versionID, blockName, key string) error {
 	if err := s.requireEditable(ctx, versionID); err != nil {
 		return err
 	}
-	impact, err := s.Impact(ctx, versionID, key)
+	impact, err := s.Impact(ctx, versionID, blockName, key)
 	if err != nil {
 		return err
 	}
 	if len(impact.UsedBy) > 0 {
 		return fmt.Errorf("%w: %s", domain.ErrVariableInUse, strings.Join(impact.UsedBy, ", "))
 	}
-	return s.repository.DeleteVariable(ctx, versionID, key)
+	return s.repository.DeleteVariable(ctx, versionID, blockName, key)
+}
+
+// UpsertBlock guarda un bloque repetible de una versión en borrador.
+func (s *Service) UpsertBlock(
+	ctx context.Context, versionID string, block domain.Block,
+) (domain.Block, error) {
+	if err := s.requireEditable(ctx, versionID); err != nil {
+		return domain.Block{}, err
+	}
+	if err := domain.ValidateVariableKey(block.Name); err != nil {
+		return domain.Block{}, fmt.Errorf("%w: %q", err, block.Name)
+	}
+	return s.repository.UpsertBlock(ctx, versionID, block)
 }
 
 // UpsertReferenceTable guarda una tabla de referencia.

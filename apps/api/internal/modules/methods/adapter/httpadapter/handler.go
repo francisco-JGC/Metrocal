@@ -48,6 +48,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Delete("/{id}/variables/{key}", h.deleteVariable)
 		r.Get("/{id}/variables/{key}/impact", h.impact)
 		r.Put("/{id}/reference-tables", h.upsertTable)
+		r.Put("/{id}/blocks", h.upsertBlock)
 		r.Put("/{id}/sections", h.upsertSection)
 		r.Get("/{id}/runs", h.listRuns)
 	})
@@ -242,7 +243,7 @@ func (h *Handler) upsertVariable(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) deleteVariable(w http.ResponseWriter, r *http.Request) {
-	err := h.service.DeleteVariable(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "key"))
+	err := h.service.DeleteVariable(r.Context(), chi.URLParam(r, "id"), r.URL.Query().Get("block"), chi.URLParam(r, "key"))
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -251,12 +252,25 @@ func (h *Handler) deleteVariable(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) impact(w http.ResponseWriter, r *http.Request) {
-	impact, err := h.service.Impact(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "key"))
+	impact, err := h.service.Impact(r.Context(), chi.URLParam(r, "id"), r.URL.Query().Get("block"), chi.URLParam(r, "key"))
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
 	httpx.WriteJSON(w, r, http.StatusOK, impact)
+}
+
+func (h *Handler) upsertBlock(w http.ResponseWriter, r *http.Request) {
+	var block domain.Block
+	if !decode(w, r, &block) {
+		return
+	}
+	stored, err := h.service.UpsertBlock(r.Context(), chi.URLParam(r, "id"), block)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, stored)
 }
 
 func (h *Handler) upsertTable(w http.ResponseWriter, r *http.Request) {

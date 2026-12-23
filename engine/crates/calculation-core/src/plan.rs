@@ -11,7 +11,7 @@ use indexmap::IndexMap;
 use crate::error::DefinitionError;
 use crate::eval::LAZY_FORMS;
 use crate::graph::DependencyGraph;
-use crate::method::{DataType, MethodDefinition, VariableDef, VariableRole};
+use crate::method::{BlockDef, DataType, MethodDefinition, VariableDef, VariableRole};
 use crate::policy::NumericPolicy;
 use crate::registry::FunctionRegistry;
 use crate::table::TableSet;
@@ -44,6 +44,23 @@ pub struct CompiledStep {
     pub pending_approval: bool,
     /// Identificador tecnico cuando el significado no esta confirmado.
     pub technical_id: Option<String>,
+    /// Bloque al que pertenece la columna. `None` para variables escalares.
+    pub block: Option<String>,
+    /// Nombre simple de la columna dentro de su bloque.
+    pub column: Option<String>,
+}
+
+/// Bloque compilado: la lista de columnas y sus limites de filas.
+#[derive(Debug, Clone)]
+pub struct CompiledBlock {
+    /// Identificador del bloque.
+    pub name: String,
+    /// Nombres simples de las columnas, en orden de declaracion.
+    pub columns: Vec<String>,
+    /// Numero minimo de filas.
+    pub min_rows: usize,
+    /// Numero maximo de filas, si esta acotado.
+    pub max_rows: Option<usize>,
 }
 
 /// Metodo validado y listo para ejecutarse.
@@ -66,6 +83,8 @@ pub struct CompiledMethod {
     pub graph: DependencyGraph,
     /// Tablas de referencia de esta version del metodo.
     pub tables: TableSet,
+    /// Bloques repetibles, indexados por nombre.
+    pub blocks: IndexMap<String, CompiledBlock>,
 }
 
 impl CompiledMethod {
@@ -80,75 +99,118 @@ impl CompiledMethod {
     ) -> Result<Self, Vec<DefinitionError>> {
         let mut errors: Vec<DefinitionError> = Vec::new();
         let mut steps: IndexMap<String, CompiledStep> = IndexMap::new();
+        let mut blocks: IndexMap<String, CompiledBlock> = IndexMap::new();
 
-        let declared: Vec<&str> = definition
+        // --- Ambitos de resolucion -----------------------------------------
+        //
+        // Una formula escalar puede referenciar variables escalares y los
+        // arrays publicados por los bloques (`bloque__columna`). Una formula
+        // de columna puede ademas referenciar, por su nombre simple, a las
+        // otras columnas de su misma fila.
+        let scalar_names: Vec<String> = definition
             .variables
             .iter()
-            .map(|v| v.name.as_str())
+            .map(|v| v.name.clone())
             .collect();
 
+        let mut export_names: Vec<String> = Vec::new();
+        for block in &definition.blocks {
+            for column in &block.columns {
+                export_names.push(qualified_name(&block.name, &column.name));
+            }
+        }
+
+        // --- Variables escalares -------------------------------------------
+        let mut scalar_scope: Vec<&str> = scalar_names.iter().map(String::as_str).collect();
+        scalar_scope.extend(export_names.iter().map(String::as_str));
+
         for variable in &definition.variables {
-            if let Err(reason) = validate_identifier(&variable.name) {
+            if let Some(step) = compile_variable(
+                variable,
+                None,
+                &scalar_scope,
+                &[],
+                definition,
+                registry,
+                &mut errors,
+            ) {
+                if steps.contains_key(&step.name) {
+                    errors.push(DefinitionError::DuplicateVariable {
+                        name: step.name.clone(),
+                    });
+                    continue;
+                }
+                steps.insert(step.name.clone(), step);
+            }
+        }
+
+        // --- Bloques repetibles --------------------------------------------
+        for block in &definition.blocks {
+            if let Err(reason) = validate_identifier(&block.name) {
                 errors.push(DefinitionError::InvalidIdentifier {
-                    name: variable.name.clone(),
+                    name: block.name.clone(),
                     reason: reason.to_string(),
                 });
                 continue;
             }
-            if steps.contains_key(&variable.name) {
+            if blocks.contains_key(&block.name) || scalar_names.contains(&block.name) {
                 errors.push(DefinitionError::DuplicateVariable {
-                    name: variable.name.clone(),
+                    name: block.name.clone(),
                 });
                 continue;
             }
-
-            let unit = match resolve_unit(variable) {
-                Ok(unit) => unit,
-                Err(error) => {
-                    errors.push(error);
-                    None
-                }
-            };
-
-            if let Err(error) = check_declaration(variable) {
-                errors.push(error);
-                continue;
+            if let (Some(max), min) = (block.max_rows, block.min_rows)
+                && max < min
+            {
+                errors.push(DefinitionError::InconsistentDeclaration {
+                    name: block.name.clone(),
+                    reason: format!("max_rows ({max}) es menor que min_rows ({min})"),
+                });
             }
 
-            let mut expression = None;
-            let mut dependencies: Vec<String> = Vec::new();
+            let own_columns: Vec<&str> = block.columns.iter().map(|c| c.name.as_str()).collect();
 
-            if let Some(source) = &variable.formula {
-                match parse(source) {
-                    Ok(expr) => {
-                        validate_references(variable, &expr, &declared, registry, &mut errors);
-                        dependencies = expr.referenced_variables().into_iter().collect();
-                        expression = Some(expr);
+            for column in &block.columns {
+                if let Some(mut step) = compile_variable(
+                    column,
+                    Some(block),
+                    &scalar_scope,
+                    &own_columns,
+                    definition,
+                    registry,
+                    &mut errors,
+                ) {
+                    // La columna se publica con su nombre cualificado y sus
+                    // dependencias de misma fila se cualifican tambien, para
+                    // que el grafo y el orden topologico sean coherentes.
+                    step.dependencies = step
+                        .dependencies
+                        .iter()
+                        .map(|dep| {
+                            if own_columns.contains(&dep.as_str()) {
+                                qualified_name(&block.name, dep)
+                            } else {
+                                dep.clone()
+                            }
+                        })
+                        .collect();
+                    if steps.contains_key(&step.name) {
+                        errors.push(DefinitionError::DuplicateVariable {
+                            name: step.name.clone(),
+                        });
+                        continue;
                     }
-                    Err(error) => {
-                        errors.push(DefinitionError::from_parse(&variable.name, &error));
-                    }
+                    steps.insert(step.name.clone(), step);
                 }
             }
 
-            steps.insert(
-                variable.name.clone(),
-                CompiledStep {
-                    name: variable.name.clone(),
-                    role: variable.role,
-                    data_type: variable.data_type,
-                    unit,
-                    source: variable.formula.clone(),
-                    expression,
-                    constant_value: variable.constant_value.clone(),
-                    required: variable.required,
-                    policy: variable
-                        .policy
-                        .clone()
-                        .unwrap_or_else(|| definition.policy.clone()),
-                    dependencies: dependencies.clone(),
-                    pending_approval: variable.pending_approval,
-                    technical_id: variable.technical_id.clone(),
+            blocks.insert(
+                block.name.clone(),
+                CompiledBlock {
+                    name: block.name.clone(),
+                    columns: block.columns.iter().map(|c| c.name.clone()).collect(),
+                    min_rows: block.min_rows,
+                    max_rows: block.max_rows,
                 },
             );
         }
@@ -186,6 +248,7 @@ impl CompiledMethod {
                 order,
                 graph,
                 tables,
+                blocks,
             })
         } else {
             Err(errors)
@@ -211,6 +274,99 @@ impl CompiledMethod {
             .map(|s| s.name.as_str())
             .collect()
     }
+}
+
+/// Compila una variable escalar o una columna de bloque en un paso.
+///
+/// Devuelve `None` cuando la declaracion es tan invalida que no tiene sentido
+/// construir el paso; los errores quedan acumulados igualmente.
+#[allow(clippy::too_many_arguments)]
+fn compile_variable(
+    variable: &VariableDef,
+    block: Option<&BlockDef>,
+    scalar_scope: &[&str],
+    row_scope: &[&str],
+    definition: &MethodDefinition,
+    registry: &dyn FunctionRegistry,
+    errors: &mut Vec<DefinitionError>,
+) -> Option<CompiledStep> {
+    let display_name = match block {
+        Some(b) => qualified_name(&b.name, &variable.name),
+        None => variable.name.clone(),
+    };
+
+    if let Err(reason) = validate_identifier(&variable.name) {
+        errors.push(DefinitionError::InvalidIdentifier {
+            name: display_name,
+            reason: reason.to_string(),
+        });
+        return None;
+    }
+
+    let unit = match resolve_unit(variable) {
+        Ok(unit) => unit,
+        Err(error) => {
+            errors.push(error);
+            None
+        }
+    };
+
+    if let Err(error) = check_declaration(variable) {
+        errors.push(error);
+        return None;
+    }
+
+    let mut expression = None;
+    let mut dependencies: Vec<String> = Vec::new();
+
+    if let Some(source) = &variable.formula {
+        match parse(source) {
+            Ok(expr) => {
+                for reference in expr.referenced_variables() {
+                    let known = scalar_scope.contains(&reference.as_str())
+                        || row_scope.contains(&reference.as_str());
+                    if !known {
+                        errors.push(DefinitionError::UnresolvedReference {
+                            name: display_name.clone(),
+                            missing: reference.clone(),
+                        });
+                    }
+                }
+                collect_call_errors(variable, &expr, registry, errors);
+                dependencies = expr.referenced_variables().into_iter().collect();
+                expression = Some(expr);
+            }
+            Err(error) => {
+                errors.push(DefinitionError::from_parse(&display_name, &error));
+            }
+        }
+    }
+
+    Some(CompiledStep {
+        name: display_name,
+        role: variable.role,
+        data_type: variable.data_type,
+        unit,
+        source: variable.formula.clone(),
+        expression,
+        constant_value: variable.constant_value.clone(),
+        required: variable.required,
+        policy: variable
+            .policy
+            .clone()
+            .unwrap_or_else(|| definition.policy.clone()),
+        dependencies,
+        pending_approval: variable.pending_approval,
+        technical_id: variable.technical_id.clone(),
+        block: block.map(|b| b.name.clone()),
+        column: block.map(|_| variable.name.clone()),
+    })
+}
+
+/// Nombre con el que una columna de bloque se publica al resto del metodo.
+#[must_use]
+pub fn qualified_name(block: &str, column: &str) -> String {
+    format!("{block}__{column}")
 }
 
 fn resolve_unit(variable: &VariableDef) -> Result<Option<Unit>, DefinitionError> {
@@ -243,24 +399,6 @@ fn check_declaration(variable: &VariableDef) -> Result<(), DefinitionError> {
         }
         _ => Ok(()),
     }
-}
-
-fn validate_references(
-    variable: &VariableDef,
-    expression: &Expr,
-    declared: &[&str],
-    registry: &dyn FunctionRegistry,
-    errors: &mut Vec<DefinitionError>,
-) {
-    for reference in expression.referenced_variables() {
-        if !declared.contains(&reference.as_str()) {
-            errors.push(DefinitionError::UnresolvedReference {
-                name: variable.name.clone(),
-                missing: reference,
-            });
-        }
-    }
-    collect_call_errors(variable, expression, registry, errors);
 }
 
 fn collect_call_errors(

@@ -120,6 +120,20 @@ type Variable struct {
 	Description     string       `json:"description,omitempty"`
 	Provenance      *Provenance  `json:"provenance,omitempty"`
 	DisplayOrder    int32        `json:"display_order"`
+	// BlockName indica el bloque al que pertenece la variable. Vacío para
+	// las variables escalares.
+	BlockName string `json:"block_name,omitempty"`
+}
+
+// Block es un bloque repetible: una colección de filas sobre la que se
+// ejecutan las mismas fórmulas. Sus columnas son las variables cuyo
+// `BlockName` coincide con este bloque.
+type Block struct {
+	Name         string `json:"name"`
+	MinRows      int32  `json:"min_rows"`
+	MaxRows      *int32 `json:"max_rows,omitempty"`
+	Description  string `json:"description,omitempty"`
+	DisplayOrder int32  `json:"display_order"`
 }
 
 // ReferenceTable es una tabla de referencia versionada.
@@ -164,6 +178,7 @@ type Definition struct {
 	Version         Version          `json:"version"`
 	Variables       []Variable       `json:"variables"`
 	ReferenceTables []ReferenceTable `json:"reference_tables"`
+	Blocks          []Block          `json:"blocks"`
 	Sections        []FormSection    `json:"sections"`
 }
 
@@ -200,10 +215,13 @@ type Repository interface {
 
 	ListVariables(ctx context.Context, versionID string) ([]Variable, error)
 	UpsertVariable(ctx context.Context, versionID string, variable Variable) (Variable, error)
-	DeleteVariable(ctx context.Context, versionID, key string) error
+	DeleteVariable(ctx context.Context, versionID, blockName, key string) error
 
 	ListReferenceTables(ctx context.Context, versionID string) ([]ReferenceTable, error)
 	UpsertReferenceTable(ctx context.Context, versionID string, table ReferenceTable) (ReferenceTable, error)
+
+	ListBlocks(ctx context.Context, versionID string) ([]Block, error)
+	UpsertBlock(ctx context.Context, versionID string, block Block) (Block, error)
 
 	ListSections(ctx context.Context, versionID string) ([]FormSection, error)
 	UpsertSection(ctx context.Context, versionID string, section FormSection) (FormSection, error)

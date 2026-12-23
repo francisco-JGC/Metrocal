@@ -106,6 +106,38 @@ const fn default_true() -> bool {
     true
 }
 
+/// Bloque repetible: una coleccion de filas sobre la que se ejecutan las
+/// mismas formulas.
+///
+/// Es la traduccion al motor de las estructuras repetitivas del metodo: las
+/// filas de linealidad, las cinco mediciones de repetibilidad, las tablas de
+/// composicion de masas. En Excel cada fila era una copia de la formula; aqui
+/// la formula se declara **una vez** y se ejecuta por fila.
+///
+/// Las columnas se declaran como [`VariableDef`]: una columna de entrada
+/// recibe un array (una posicion por fila) y una columna derivada declara una
+/// formula que puede referenciar, por su nombre simple, a las demas columnas
+/// de la misma fila, ademas de las variables escalares del metodo.
+///
+/// Hacia el resto del metodo, cada columna se publica como un array bajo el
+/// nombre `bloque__columna`, consumible por las funciones de agregacion.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BlockDef {
+    /// Identificador del bloque, con las mismas reglas que una variable.
+    pub name: String,
+    /// Columnas del bloque, en orden de declaracion.
+    pub columns: Vec<VariableDef>,
+    /// Numero minimo de filas admitido.
+    #[serde(default)]
+    pub min_rows: usize,
+    /// Numero maximo de filas admitido. `None` deja el limite al motor.
+    #[serde(default)]
+    pub max_rows: Option<usize>,
+    /// Descripcion para el configurador.
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
 /// Definicion completa de una version de metodo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MethodDefinition {
@@ -124,4 +156,7 @@ pub struct MethodDefinition {
     /// resultados, de modo que su version se registra en cada ejecucion.
     #[serde(default)]
     pub reference_tables: Vec<ReferenceTable>,
+    /// Bloques repetibles del metodo.
+    #[serde(default)]
+    pub blocks: Vec<BlockDef>,
 }

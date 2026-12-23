@@ -45,6 +45,7 @@ fn records_each_step_with_its_value_substitution() {
         version_id: "v1".to_owned(),
         reference_tables: Vec::new(),
         policy: NumericPolicy::default(),
+        blocks: Vec::new(),
         variables: vec![
             variable("lectura", VariableRole::Input, None, Some("g")),
             variable("patron", VariableRole::Input, None, Some("g")),

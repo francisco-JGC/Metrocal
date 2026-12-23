@@ -83,6 +83,13 @@ def build_parser() -> argparse.ArgumentParser:
     import_cmd.add_argument("--limit", type=int, default=400)
     import_cmd.add_argument("--output", type=Path, required=True)
 
+    chain_cmd = subcommands.add_parser(
+        "import-chain",
+        help="construye la cadena metrologica ejecutable de NI-MCIT-B-01",
+    )
+    chain_cmd.add_argument("--sources", type=Path, default=Path("sources/NI-MCIT-B-01"))
+    chain_cmd.add_argument("--output", type=Path, required=True)
+
     results_cmd = subcommands.add_parser(
         "results", help="lee los resultados de un libro ya recalculado"
     )
@@ -159,6 +166,22 @@ def main(argv: list[str] | None = None) -> int:
             print(f"configuracion escrita en {args.output}")
             for key, value in imported.counts.items():
                 print(f"  {key}: {value}")
+            return 0
+
+        if args.command == "import-chain":
+            from metrocal_re.pipeline.import_b01 import build
+
+            chain = build(args.sources)
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(
+                json.dumps(chain.to_dict(), indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            print(f"cadena escrita en {args.output}")
+            for key, value in chain.to_dict()["counts"].items():
+                print(f"  {key}: {value}")
+            for item in chain.blocked:
+                print(f"  BLOQUEADA {item['sheet']}!{item['cell']}: {item['reasons'][0][:70]}")
             return 0
 
         if args.command == "results":
