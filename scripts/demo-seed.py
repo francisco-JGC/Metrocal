@@ -95,6 +95,27 @@ def ensure_pilot_method() -> str:
     return next(v["id"] for v in versions["items"] if v["label"] == "fase2c-v1")
 
 
+def ensure_device_catalog(vid: str) -> None:
+    """Catalogo de dispositivos del metodo (vocabulario del sistema anterior)."""
+    definition = call(f"/v1/versions/{vid}")
+    if any(t["name"] == "tbl_dispositivos" for t in definition["reference_tables"]):
+        print("catalogo de dispositivos ya existia")
+        return
+    devices = [
+        "Balanza", "Balanza (Digital o Analógica)", "Balanza Analítica",
+        "Balanza Analógica", "Balanza Digital", "Báscula", "Báscula Digital",
+        "Termobalanza", "Tolva",
+    ]
+    call(f"/v1/versions/{vid}/reference-tables", {
+        "name": "tbl_dispositivos",
+        "table_version": "v1",
+        "columns": [{"name": "c1", "description": "Dispositivo"}],
+        "rows": [[d] for d in devices],
+        "provenance": "Vocabulario de dispositivos del sistema en produccion (B-01).",
+    }, method="PUT")
+    print(f"catalogo de dispositivos cargado ({len(devices)})")
+
+
 def ensure_profiles(vid: str) -> None:
     existing = {p["name"] for p in call(f"/v1/versions/{vid}/certificate-profiles")["items"]}
     missing = {"+ONA_kg", "+ONA_lb_kg", "+ONA_kg_lb", "-ONA_lb_kg", "-ONA_kg"} - existing
@@ -138,6 +159,7 @@ def main() -> int:
     call("/v1/auth/login", {"email": "metrologo@metrocal.local", "password": PASSWORD})
     vid = ensure_pilot_method()
     ensure_profiles(vid)
+    ensure_device_catalog(vid)
     demo_calibration(vid)
     print("\nENTORNO DE DEMOSTRACION LISTO")
     print("  usuarios: admin/metrologo/tecnico/auditor @metrocal.local")

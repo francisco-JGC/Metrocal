@@ -536,6 +536,42 @@ campo real: cada avance de etapa guarda en el servidor.
 - Pendiente consciente: crear la sesión exige conexión (el id lo genera el
   servidor); sin red la captura sigue local y sube después.
 
+## Captura 1:1 con la app de campo · **COMPLETADA**
+
+Ejecutada el 23 de diciembre de 2026 con el inventario campo a campo de la app
+Android real (`references/analisis/APP-MOVIL.md`) y la copia de la base de
+producción (confidencial, `references/`; restaurable con
+`docker start metrocal-refdb`).
+
+- **Identificación** en dos grupos y con las etiquetas exactas de la app:
+  «Datos del certificado» (Empresa, Dirección, Referencia, Nº provisional,
+  Técnico, «Lugar. calibración» con las opciones Lab. Metrocal / in situ) e
+  «Información del equipo» (Dispositivo con catálogo, Fabricante / Marca,
+  No. Serie, Modelo, Rango de min/max con los mensajes literales de la app,
+  Código). «Unidad de medida» es un select kg/lb/g con preselección kg; la
+  unidad de los patrones se espeja (en el original es la misma) y deja de
+  capturarse dos veces.
+- **Ambiente**: «Registro del sitio» (lugar y tiempo de estabilización en
+  horas/minutos). La presión se CONSERVA (la app real no la captura y envía
+  0 — defecto suyo que el libro necesita; registrado, no imitado).
+- **Puntos**: suma de masa nominal por punto (Σ desde el catálogo) y
+  «Copiar calibración anterior»; Repetibilidad/Excentricidad muestran la
+  «Carga Lrep./Le cc =» del punto elegido y el punto es un select 1-10
+  preseleccionado en 1, como la app.
+- **Cierre en Resultados** (como el paso final de la app): Observaciones
+  (van al certificado de ESA calibración), ¿Equipo acreditado?, «Mostrar
+  tabla de conversión» (NO MOSTRAR/lb/kg) y las dos fechas con calendario.
+- **Catálogo de dispositivos** `tbl_dispositivos` sembrado con el vocabulario
+  real de producción (Balanza Digital, Báscula, Termobalanza, Tolva…);
+  editable en Datos del método.
+- Datos reales verificados en la copia: serie 2026 en NI-MC-B-0179; 727
+  calibraciones B-01; 79 patrones activos / 17 inhabilitados.
+- Defectos de la app NO imitados: presión en cero, pérdida de puntos
+  salteados al guardar composición, copia de repetibilidad sobre
+  excentricidad al cambiar de punto.
+- Verificación: 21/21 Playwright (1 flaky que pasó al reintento), lint 0,
+  motor intacto.
+
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 
 Pendiente: pantallas de los módulos empresariales, formularios dinámicos,

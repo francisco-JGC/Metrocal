@@ -120,6 +120,15 @@ export function useDefinitionCapture(versionId: string) {
     }));
   }, []);
 
+  /** Copia las filas de un bloque a otro (p. ej. composición del punto
+   * anterior, como el «Copiar calibración anterior» de la app de campo). */
+  const copyBlockRows = useCallback((from: string, to: string) => {
+    setState((prev) => ({
+      ...prev,
+      rows: { ...prev.rows, [to]: (prev.rows[from] ?? []).map((row) => ({ ...row })) },
+    }));
+  }, []);
+
   const removeRow = useCallback((blockName: string, row: number) => {
     setState((prev) => ({
       ...prev,
@@ -313,6 +322,7 @@ export function useDefinitionCapture(versionId: string) {
     setAdmin,
     setCell,
     addRow,
+    copyBlockRows,
     removeRow,
     execute,
     executing: execution.isPending,

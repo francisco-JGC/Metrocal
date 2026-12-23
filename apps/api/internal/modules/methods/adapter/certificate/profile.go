@@ -232,7 +232,13 @@ func BuildProfile(
 				rendered.Text = uncertaintyTextDefault
 			}
 		case "observations":
-			rendered.Paragraphs = observationsText(block.Text)
+			// Las observaciones de ESTA calibración las escribe quien captura
+			// (paso de cierre); el texto del perfil es solo el respaldo.
+			custom := block.Text
+			if session != nil && strings.TrimSpace(session.Details["Observaciones"]) != "" {
+				custom = session.Details["Observaciones"]
+			}
+			rendered.Paragraphs = observationsText(custom)
 		case "header", "text", "note", "footer":
 			// Solo titulo y texto.
 		default:

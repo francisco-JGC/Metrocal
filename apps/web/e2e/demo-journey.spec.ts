@@ -35,18 +35,19 @@ test('recorrido completo de demostración', async ({ page }) => {
   await page.locator('#adm-reference').fill(`DEMO-J-${Date.now()}`);
   await page.locator('#adm-client_name').fill('Cliente Demo');
   await page.locator('#adm-certificate_number').fill('DEMO-J-001');
-  await fill({ UnidadEscala: 'g', UnidadPatron: 'g', c_calibracion_c16: '0.01', c_ku_e_e6: '0' });
+  await page.locator('#in-UnidadEscala').selectOption('g');
+  await fill({ c_calibracion_c16: '0.01', c_ku_e_e6: '0' });
   await stage('2. Condiciones ambientales').click();
   await fill({ c_general_i6: '20.1', c_general_i11: '45', c_general_i16: '1013' });
   // Orden físico del laboratorio: excentricidad → repetibilidad → puntos.
   await stage('3. Excentricidad').click();
-  await fill({ PuntoEcc: '1' });
+  await page.locator('#in-PuntoEcc').selectOption('1');
   for (let row = 1; row <= 5; row += 1) {
     await page.getByLabel(`excentricidad fila ${row} indicacion`).fill('200.0');
     await page.getByLabel(`excentricidad fila ${row} sin_carga`).fill('0');
   }
   await stage('4. Repetibilidad').click();
-  await fill({ PuntoRep: '1' });
+  await page.locator('#in-PuntoRep').selectOption('1');
   for (let row = 1; row <= 5; row += 1) {
     await page.getByLabel(`repetibilidad fila ${row} indicacion`).fill('200.0');
     await page.getByLabel(`repetibilidad fila ${row} sin_carga`).fill('0');

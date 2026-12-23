@@ -16,16 +16,13 @@ test('el técnico captura, recupera el borrador y procesa', async ({ page }) => 
   // Con referencia rellena, cada avance de etapa guarda también en el servidor.
   const reference = `TEC-${Date.now()}`;
   await page.locator('#adm-reference').fill(reference);
+  await page.locator('#in-UnidadEscala').selectOption('g');
 
   // Etapa 1: identificación (instrumento); etapa 2: ambiente.
   const stage = (name: string) => page.getByRole('button', { name, exact: false });
   const values: Record<string, string> = {
-    UnidadEscala: 'g',
-    UnidadPatron: 'g',
     c_calibracion_c16: '0.01',
     c_ku_e_e6: '0',
-    PuntoRep: '1',
-    PuntoEcc: '1',
     c_general_i6: '20.1',
     c_general_i11: '45',
     c_general_i16: '1013',
@@ -50,7 +47,7 @@ test('el técnico captura, recupera el borrador y procesa', async ({ page }) => 
 
   // Orden físico del laboratorio: excentricidad y repetibilidad primero.
   await stage('3. Excentricidad').click();
-  await page.locator('#in-PuntoEcc').fill('1');
+  await page.locator('#in-PuntoEcc').selectOption('1');
   for (let row = 1; row <= 5; row += 1) {
     await page
       .getByLabel(`excentricidad fila ${row} indicacion`)
@@ -58,7 +55,7 @@ test('el técnico captura, recupera el borrador y procesa', async ({ page }) => 
     await page.getByLabel(`excentricidad fila ${row} sin_carga`).fill('0');
   }
   await stage('4. Repetibilidad').click();
-  await page.locator('#in-PuntoRep').fill('1');
+  await page.locator('#in-PuntoRep').selectOption('1');
   for (let row = 1; row <= 5; row += 1) {
     await page
       .getByLabel(`repetibilidad fila ${row} indicacion`)
@@ -93,7 +90,22 @@ test('el técnico captura, recupera el borrador y procesa', async ({ page }) => 
   // «Avanzar = guardar»: la captura ya vive en el servidor. Se borra el
   // borrador local y se CONTINÚA desde Calibraciones: todo vuelve del servidor.
   await stage('2. Condiciones ambientales').click(); // sincroniza el estado final
-  await page.waitForTimeout(1500);
+  // Esperar a que el SERVIDOR tenga la última sincronización (la cola drena
+  // con reintentos; un sleep fijo es una carrera bajo carga).
+  await expect(async () => {
+    const sessions = await (await page.request.get('/api/v1/sessions')).json() as {
+      items: Array<{ id: string; reference: string }>;
+    };
+    const mine = sessions.items.find((item) => item.reference === reference);
+    expect(mine).toBeTruthy();
+    const held = await (await page.request.get(`/api/v1/sessions/${mine!.id}`)).json() as {
+      inputs: Record<string, { kind: string; value?: unknown }>;
+    };
+    const linealidad = held.inputs['linealidad__indicacion'];
+    expect(linealidad?.kind).toBe('array');
+    const cells = linealidad!.value as Array<{ kind: string; value?: number }>;
+    expect(cells[1]?.value).toBe(200.01);
+  }).toPass({ timeout: 30_000 });
   await page.evaluate(() => localStorage.clear());
   await page.goto('/calibrations');
   await expect(page.getByText(reference).first()).toBeVisible({ timeout: 20_000 });

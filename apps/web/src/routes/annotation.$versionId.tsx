@@ -13,15 +13,16 @@ export const Route = createFileRoute('/annotation/$versionId')({
 const IDENTIFICATION_FIELDS = [
   'Referencia / código de servicio',
   'Fecha de calibración',
-  'Objeto de calibración',
-  'Marca',
-  'Serie',
+  'Dispositivo',
+  'Fabricante / Marca',
+  'No. Serie',
   'Modelo',
-  'Rango de medida',
-  'Resolución d',
-  'Código de identificación',
-  'Lugar de calibración',
-  'Solicitante',
+  'Rango de min / max',
+  'Unidad de medida',
+  'Resolución',
+  'Código',
+  'Lugar. calibración',
+  'Empresa',
 ];
 
 const ECCENTRICITY_POSITIONS = ['Centro', 'Frente', 'Atrás', 'Izquierda', 'Derecha'];
@@ -85,7 +86,9 @@ function AnnotationPage() {
       <section>
         <h2 className="mb-1 text-sm font-bold">2. Condiciones ambientales</h2>
         <div className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-          <p>Equipo de medición ambiental (código): {blank('35%')}</p>
+          <p>Equipo utilizado (código): {blank('35%')}</p>
+          <p>Lugar de estabilización: {blank('35%')}</p>
+          <p>Tiempo de estabilización (horas / minutos): {blank('12%')} / {blank('12%')}</p>
           <p>Temperatura inicial / final (°C): {blank('18%')} / {blank('18%')}</p>
           <p>Humedad inicial / final (%): {blank('18%')} / {blank('18%')}</p>
           <p>Presión inicial / final (hPa): {blank('18%')} / {blank('18%')}</p>

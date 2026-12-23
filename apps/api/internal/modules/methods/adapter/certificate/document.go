@@ -131,8 +131,8 @@ func identificationPairs(run domain.Run, session *domain.Session) []Pair {
 	}
 	rangeText := detail(session, "Rango de medida", "Rango")
 	if rangeText == "" {
-		minText := detail(session, "Rango mínimo")
-		maxText := detail(session, "Rango máximo")
+		minText := detail(session, "Rango de min", "Rango mínimo")
+		maxText := detail(session, "Rango de max", "Rango máximo")
 		if minText != "" && maxText != "" {
 			rangeText = fmt.Sprintf("%s %s a %s %s", minText, unit, maxText, unit)
 		}
@@ -151,9 +151,10 @@ func identificationPairs(run domain.Run, session *domain.Session) []Pair {
 			run.CreatedAt.Format("2006-01-02"))},
 		{"Fecha de emisión de certificado", "No emitida — borrador sin validez oficial"},
 		{"Fecha de próxima calibración", orDefault(detail(session, "Próxima calibración"), "No especificado")},
-		{"Objeto de calibración", orDefault(detail(session, "Objeto de calibración", "Objeto"), "Balanza")},
-		{"Fabricante/Marca", orDefault(detail(session, "Marca"), "N/A")},
-		{"Serie", orDefault(detail(session, "Serie"), "N/A")},
+		{"Objeto de calibración",
+			orDefault(detail(session, "Dispositivo", "Objeto de calibración", "Objeto"), "Balanza")},
+		{"Fabricante/Marca", orDefault(detail(session, "Fabricante / Marca", "Marca"), "N/A")},
+		{"Serie", orDefault(detail(session, "No. Serie", "Serie"), "N/A")},
 		{"Modelo", orDefault(detail(session, "Modelo"), "N/A")},
 		{"Rango de medida", orDefault(rangeText, "N/A")},
 		{"Resolución", orDefault(resolution, "N/A")},

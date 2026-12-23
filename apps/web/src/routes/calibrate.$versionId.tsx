@@ -46,19 +46,41 @@ const STAGES = [
 /** Posiciones del receptor de carga en la prueba de excentricidad. */
 const ECCENTRICITY_POSITIONS = ['Centro', 'Frente', 'Atrás', 'Izquierda', 'Derecha'];
 
-/** Campos de identificación del instrumento y del servicio: viajan con su
- * misma etiqueta al certificado (bloque de identificación del formato real). */
-const DETAIL_FIELDS = [
-  'Código de servicio',
-  'Objeto de calibración',
-  'Marca',
+/** Selects con las MISMAS opciones de la app de campo. */
+const SCALAR_SELECTS: Record<string, Array<{ value: string; label: string }>> = {
+  UnidadEscala: [
+    { value: 'kg', label: 'kg' },
+    { value: 'lb', label: 'lb' },
+    { value: 'g', label: 'g' },
+  ],
+  c_ku_e_w34: [
+    { value: '', label: 'NO MOSTRAR' },
+    { value: 'lb', label: 'lb' },
+    { value: 'kg', label: 'kg' },
+  ],
+  PuntoRep: Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) })),
+  PuntoEcc: Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) })),
+};
+
+/** Opciones estáticas del lugar de calibración (las de la app de campo). */
+const CALIBRATION_LOCATIONS = ['Lab. Metrocal', 'in situ'];
+
+/** Campos del instrumento con las MISMAS etiquetas de la app de campo;
+ * viajan con su etiqueta al certificado. */
+const EQUIPMENT_DETAIL_FIELDS = [
+  'Dispositivo',
+  'Fabricante / Marca',
+  'No. Serie',
   'Modelo',
-  'Serie',
-  'Rango mínimo',
-  'Rango máximo',
-  'Lugar de calibración',
-  'Fecha de calibración',
-  'Próxima calibración',
+  'Rango de min',
+  'Rango de max',
+] as const;
+
+/** Registro del sitio durante las condiciones ambientales (app de campo). */
+const ENVIRONMENT_DETAIL_FIELDS = [
+  'Tiempo de estabilización (Horas)',
+  'Tiempo de estabilización (Minutos)',
+  'Lugar de estabilización',
 ] as const;
 
 type StageKey = (typeof STAGES)[number]['key'];
@@ -67,11 +89,18 @@ type StageKey = (typeof STAGES)[number]['key'];
 function stageOfScalar(key: string): StageKey {
   if (key === 'PuntoRep') return 'repetibilidad';
   if (key === 'PuntoEcc') return 'excentricidad';
+  // La tabla de conversión se decide en el cierre, como en la app de campo.
+  if (key === 'c_ku_e_w34') return 'resultados';
   const subprocess = subprocessOf(key);
   if (subprocess === 'ambiente') return 'ambiente';
-  // Identificación: unidad, resolución, ΔT de convección, unidad 2ª tabla.
+  // Identificación: unidad, resolución, ΔT de convección.
   return 'identificacion';
 }
+
+/** En el original la unidad de los patrones ES la de la escala: se captura
+ * una sola vez (como en la app de campo) y se refleja en ambas entradas. */
+const MIRRORED_SCALARS: Record<string, string> = { UnidadEscala: 'UnidadPatron' };
+const HIDDEN_SCALARS = new Set(['UnidadPatron']);
 
 /** Etapa de cada bloque de captura. La composición de masas por punto se
  * captura junto a la linealidad, como en el flujo real del laboratorio. */
@@ -124,6 +153,25 @@ function CalibratePage() {
   const [profile, setProfile] = useState('');
   const generatePDF = useGenerateCertificatePDF(capture.run?.id ?? '');
 
+  // Preselección de la app de campo: los selects no tienen opción vacía.
+  useEffect(() => {
+    if (!definition) return;
+    const defaults: Array<[string, string]> = [
+      ['UnidadEscala', 'kg'],
+      ['PuntoRep', '1'],
+      ['PuntoEcc', '1'],
+    ];
+    for (const [key, value] of defaults) {
+      if ((capture.state.scalars[key] ?? '').trim() === '') {
+        capture.setScalar(key, value);
+        const mirrored = MIRRORED_SCALARS[key];
+        if (mirrored) capture.setScalar(mirrored, value);
+      }
+    }
+    // Solo al cargar la definición: después manda lo que elija el usuario.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [definition]);
+
   // «Continuar» desde Calibraciones: hidrata la captura con la sesión del
   // servidor (una sola vez; después manda el borrador local).
   const hydratedFrom = useRef('');
@@ -148,11 +196,19 @@ function CalibratePage() {
   const scalarsByStage = useMemo(() => {
     const groups = new Map<StageKey, Variable[]>();
     for (const variable of capture.scalarInputs) {
+      if (HIDDEN_SCALARS.has(variable.key)) continue;
       const key = stageOfScalar(variable.key);
       groups.set(key, [...(groups.get(key) ?? []), variable]);
     }
     return groups;
   }, [capture.scalarInputs]);
+
+  /** Escribe el escalar y su espejo (unidad de patrones = unidad de escala). */
+  const setScalar = (key: string, value: string) => {
+    capture.setScalar(key, value);
+    const mirrored = MIRRORED_SCALARS[key];
+    if (mirrored) capture.setScalar(mirrored, value);
+  };
 
   if (!definition) return <p className="text-muted-foreground text-sm">Cargando…</p>;
 
@@ -176,6 +232,39 @@ function CalibratePage() {
       ? [...stageBlocks].sort((a, b) => blockOrder(a.block.name) - blockOrder(b.block.name))
       : stageBlocks;
   const scalarsInStage = scalarsByStage.get(stage) ?? [];
+
+  // Catálogo de dispositivos del método (tabla tbl_dispositivos, si existe).
+  const deviceCatalog = useMemo(() => {
+    const table = definition.reference_tables.find((t) => t.name === 'tbl_dispositivos');
+    return (table?.rows ?? [])
+      .map((row) => (typeof row[0] === 'string' ? row[0] : ''))
+      .filter((device) => device !== '');
+  }, [definition.reference_tables]);
+
+  // Masa nominal por código del catálogo (c2 código → c5 masa nominal en g):
+  // alimenta la suma por punto y la «carga» de repetibilidad/excentricidad.
+  const nominalByCode = useMemo(() => {
+    const table = definition.reference_tables.find((t) => t.name === 'tblbd_patronmasa');
+    const map = new Map<string, number>();
+    for (const row of table?.rows ?? []) {
+      if (typeof row[1] === 'string' && typeof row[4] === 'number') map.set(row[1], row[4]);
+    }
+    return map;
+  }, [definition.reference_tables]);
+  const pointNominal = (point: number): number | null => {
+    const rows = capture.state.rows[`comp_punto_${point}`] ?? [];
+    let sum = 0;
+    let found = false;
+    for (const row of rows) {
+      const code = (row['codigo'] ?? '').trim();
+      if (!code) continue;
+      const nominal = nominalByCode.get(code);
+      if (nominal === undefined) continue;
+      sum += nominal;
+      found = true;
+    }
+    return found ? sum : null;
+  };
 
   // Catálogos para los selectores de códigos (datalist con aviso).
   const massCodes = useMemo(() => {
@@ -216,11 +305,12 @@ function CalibratePage() {
   const adminWarnings = useMemo(() => {
     const admin = capture.state.admin ?? {};
     const warnings: string[] = [];
-    const min = Number(admin['Rango mínimo']);
-    const max = Number(admin['Rango máximo']);
-    if (admin['Rango mínimo'] && admin['Rango máximo'] && Number.isFinite(min) &&
-        Number.isFinite(max) && min >= max) {
-      warnings.push('El rango mínimo debe ser menor que el máximo.');
+    const min = Number(admin['Rango de min']);
+    const max = Number(admin['Rango de max']);
+    if (!((admin['Rango de min'] ?? '').trim()) || !((admin['Rango de max'] ?? '').trim())) {
+      warnings.push('Los rangos de medida no deben estar vacíos.');
+    } else if (Number.isFinite(min) && Number.isFinite(max) && min >= max) {
+      warnings.push('El rango mínimo debe ser menor que el rango máximo.');
     }
     for (const field of ['Fecha de calibración', 'Próxima calibración'] as const) {
       const value = (admin[field] ?? '').trim();
@@ -230,7 +320,12 @@ function CalibratePage() {
     }
     return warnings;
   }, [capture.state.admin]);
+  const WIZARD_LABELS: Record<string, string> = {
+    UnidadEscala: 'Unidad de medida',
+    c_ku_e_w34: 'Mostrar tabla de conversión',
+  };
   const labelOf = (qualified: string, key: string) => {
+    if (WIZARD_LABELS[qualified]) return WIZARD_LABELS[qualified]!;
     const name = semanticName(qualified);
     return name === qualified ? key : name;
   };
@@ -280,46 +375,89 @@ function CalibratePage() {
         <CardContent className="space-y-5">
           {stage === 'identificacion' ? (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {(
-                  [
-                    ['reference', 'Referencia de la calibración'],
-                    ['certificate_number', 'Nº de certificado (provisional)'],
-                    ['instrument_code', 'Código del instrumento'],
-                    ['technician', 'Técnico'],
-                    ['client_name', 'Solicitante (cliente)'],
-                    ['client_address', 'Dirección del solicitante'],
-                  ] as const
-                ).map(([key, label]) => (
-                  <div key={key} className="space-y-1.5">
-                    <Label htmlFor={`adm-${key}`}>{label}</Label>
-                    <Input
-                      id={`adm-${key}`}
-                      value={capture.state.admin?.[key] ?? ''}
-                      onChange={(event) => capture.setAdmin(key, event.target.value)}
-                      disabled={!session.canOperate}
-                    />
-                  </div>
-                ))}
-              </div>
               <div>
-                <h2 className="mb-2 text-sm font-semibold">Instrumento y servicio</h2>
-                <p className="text-muted-foreground mb-3 text-xs">
-                  Estos datos se imprimen tal cual en la identificación del certificado.
-                  Las fechas van como AAAA-MM-DD.
-                </p>
+                <h2 className="mb-2 text-sm font-semibold">Datos del certificado</h2>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {DETAIL_FIELDS.map((label) => (
-                    <div key={label} className="space-y-1.5">
-                      <Label htmlFor={`det-${label}`}>{label}</Label>
+                  {(
+                    [
+                      ['client_name', 'Empresa'],
+                      ['client_address', 'Dirección'],
+                      ['reference', 'Referencia / código de servicio'],
+                      ['certificate_number', 'Nº de certificado (provisional)'],
+                      ['technician', 'Técnico'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <div key={key} className="space-y-1.5">
+                      <Label htmlFor={`adm-${key}`}>{label}</Label>
                       <Input
-                        id={`det-${label}`}
-                        value={capture.state.admin?.[label] ?? ''}
-                        onChange={(event) => capture.setAdmin(label, event.target.value)}
+                        id={`adm-${key}`}
+                        value={capture.state.admin?.[key] ?? ''}
+                        onChange={(event) => capture.setAdmin(key, event.target.value)}
                         disabled={!session.canOperate}
                       />
                     </div>
                   ))}
+                  <div className="space-y-1.5">
+                    <Label htmlFor="det-lugar">Lugar. calibración</Label>
+                    <select
+                      id="det-lugar"
+                      className="border-input bg-background h-10 w-full rounded-md border px-3 text-sm"
+                      value={capture.state.admin?.['Lugar de calibración'] ?? CALIBRATION_LOCATIONS[0]}
+                      onChange={(event) => capture.setAdmin('Lugar de calibración', event.target.value)}
+                      disabled={!session.canOperate}
+                    >
+                      {CALIBRATION_LOCATIONS.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <h2 className="mb-2 text-sm font-semibold">Información del equipo</h2>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="det-Dispositivo">Dispositivo</Label>
+                    <Input
+                      id="det-Dispositivo"
+                      list="device-catalog"
+                      value={capture.state.admin?.['Dispositivo'] ?? ''}
+                      onChange={(event) => capture.setAdmin('Dispositivo', event.target.value)}
+                      disabled={!session.canOperate}
+                    />
+                    <datalist id="device-catalog" aria-label="dispositivos del método">
+                      {deviceCatalog.map((device) => (
+                        <option key={device} value={device}>
+                          {device}
+                        </option>
+                      ))}
+                    </datalist>
+                  </div>
+                  {EQUIPMENT_DETAIL_FIELDS.filter((label) => label !== 'Dispositivo').map(
+                    (label) => (
+                      <div key={label} className="space-y-1.5">
+                        <Label htmlFor={`det-${label}`}>{label}</Label>
+                        <Input
+                          id={`det-${label}`}
+                          inputMode={label.startsWith('Rango') ? 'decimal' : 'text'}
+                          value={capture.state.admin?.[label] ?? ''}
+                          onChange={(event) => capture.setAdmin(label, event.target.value)}
+                          disabled={!session.canOperate}
+                        />
+                      </div>
+                    ),
+                  )}
+                  <div className="space-y-1.5">
+                    <Label htmlFor="adm-instrument_code">Código</Label>
+                    <Input
+                      id="adm-instrument_code"
+                      value={capture.state.admin?.['instrument_code'] ?? ''}
+                      onChange={(event) => capture.setAdmin('instrument_code', event.target.value)}
+                      disabled={!session.canOperate}
+                    />
+                  </div>
                 </div>
               </div>
               {adminWarnings.length > 0 ? (
@@ -332,6 +470,20 @@ function CalibratePage() {
             </div>
           ) : null}
 
+          {stage === 'repetibilidad' || stage === 'excentricidad' ? (
+            <p className="text-sm">
+              {stage === 'repetibilidad' ? 'Carga Lrep. =' : 'Carga Le cc ='}{' '}
+              <strong>
+                {(() => {
+                  const key = stage === 'repetibilidad' ? 'PuntoRep' : 'PuntoEcc';
+                  const point = Number(capture.state.scalars[key] ?? '');
+                  const nominal = Number.isFinite(point) && point >= 1 ? pointNominal(point) : null;
+                  return nominal !== null ? `${nominal} g` : '— (elija el punto)';
+                })()}
+              </strong>
+            </p>
+          ) : null}
+
           {scalarsInStage.length > 0 ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {scalarsInStage.map((variable) => (
@@ -342,17 +494,33 @@ function CalibratePage() {
                       <span className="text-muted-foreground"> ({variable.unit})</span>
                     ) : null}
                   </Label>
+                  {SCALAR_SELECTS[variable.key] ? (
+                    <select
+                      id={`in-${variable.key}`}
+                      className="border-input bg-background h-10 w-full rounded-md border px-3 text-sm"
+                      value={capture.state.scalars[variable.key] ?? ''}
+                      onChange={(event) => setScalar(variable.key, event.target.value)}
+                      disabled={!session.canOperate}
+                    >
+                      {SCALAR_SELECTS[variable.key]!.map((option) => (
+                        <option key={option.label} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
                   <Input
                     id={`in-${variable.key}`}
                     inputMode={variable.data_type === 'text' ? 'text' : 'decimal'}
                     value={capture.state.scalars[variable.key] ?? ''}
                     list={variable.key === 'c_general_i4' ? 'codes-ambiente' : undefined}
-                    onChange={(event) => capture.setScalar(variable.key, event.target.value)}
+                    onChange={(event) => setScalar(variable.key, event.target.value)}
                     disabled={
                       !session.canOperate ||
                       (FINAL_ENVIRONMENT_KEYS.includes(variable.key) && !measurementsDone)
                     }
                   />
+                  )}
                   {FINAL_ENVIRONMENT_KEYS.includes(variable.key) && !measurementsDone ? (
                     <p className="text-muted-foreground text-xs">
                       Se captura al terminar las mediciones (excentricidad, repetibilidad y
@@ -373,6 +541,26 @@ function CalibratePage() {
                   ) : null}
                 </div>
               ))}
+            </div>
+          ) : null}
+
+          {stage === 'ambiente' ? (
+            <div>
+              <h2 className="mb-2 text-sm font-semibold">Registro del sitio</h2>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {ENVIRONMENT_DETAIL_FIELDS.map((label) => (
+                  <div key={label} className="space-y-1.5">
+                    <Label htmlFor={`det-${label}`}>{label}</Label>
+                    <Input
+                      id={`det-${label}`}
+                      inputMode={label.includes('(') ? 'numeric' : 'text'}
+                      value={capture.state.admin?.[label] ?? ''}
+                      onChange={(event) => capture.setAdmin(label, event.target.value)}
+                      disabled={!session.canOperate}
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
           ) : null}
 
@@ -407,6 +595,8 @@ function CalibratePage() {
               />
             );
             if (isComposition) {
+              const pointNumber = Number(block.name.replace('comp_punto_', ''));
+              const nominal = Number.isFinite(pointNumber) ? pointNominal(pointNumber) : null;
               return (
                 <details key={block.name} open={hasData} className="border-border rounded-md border p-2">
                   <summary className="cursor-pointer text-sm font-semibold">
@@ -414,8 +604,24 @@ function CalibratePage() {
                     <Badge variant="outline">
                       {fixedGrid ? `${block.min_rows} filas` : 'filas según patrones'}
                     </Badge>
+                    {nominal !== null ? (
+                      <Badge variant="secondary" className="ml-1">Σ masa nominal: {nominal} g</Badge>
+                    ) : null}
                   </summary>
-                  <div className="mt-2">{table}</div>
+                  <div className="mt-2 space-y-2">
+                    {pointNumber > 1 && session.canOperate ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          capture.copyBlockRows(`comp_punto_${pointNumber - 1}`, block.name)
+                        }
+                      >
+                        Copiar calibración anterior
+                      </Button>
+                    ) : null}
+                    {table}
+                  </div>
                 </details>
               );
             }
@@ -434,6 +640,55 @@ function CalibratePage() {
 
           {stage === 'resultados' ? (
             <div className="space-y-4">
+              <div>
+                <h2 className="mb-2 text-sm font-semibold">Cierre (descripción de patrones)</h2>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
+                    <Label htmlFor="det-Observaciones">Observaciones</Label>
+                    <textarea
+                      id="det-Observaciones"
+                      rows={4}
+                      className="border-input bg-background w-full rounded-md border px-3 py-2 text-sm"
+                      value={capture.state.admin?.['Observaciones'] ?? ''}
+                      onChange={(event) => capture.setAdmin('Observaciones', event.target.value)}
+                      disabled={!session.canOperate}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="det-fecha-cal">Fecha de calibración</Label>
+                    <Input
+                      id="det-fecha-cal"
+                      type="date"
+                      value={capture.state.admin?.['Fecha de calibración'] ?? ''}
+                      onChange={(event) => capture.setAdmin('Fecha de calibración', event.target.value)}
+                      disabled={!session.canOperate}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="det-fecha-next">Próxima calibración</Label>
+                    <Input
+                      id="det-fecha-next"
+                      type="date"
+                      value={capture.state.admin?.['Próxima calibración'] ?? ''}
+                      onChange={(event) => capture.setAdmin('Próxima calibración', event.target.value)}
+                      disabled={!session.canOperate}
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 pt-6 text-sm" htmlFor="det-acreditado">
+                    <input
+                      id="det-acreditado"
+                      type="checkbox"
+                      className="size-4"
+                      checked={(capture.state.admin?.['Acreditado'] ?? '') === 'Sí'}
+                      onChange={(event) =>
+                        capture.setAdmin('Acreditado', event.target.checked ? 'Sí' : 'No')
+                      }
+                      disabled={!session.canOperate}
+                    />
+                    ¿Equipo acreditado?
+                  </label>
+                </div>
+              </div>
               <div className="flex flex-wrap gap-2">
                 <Button
                   onClick={() => void capture.execute()}
