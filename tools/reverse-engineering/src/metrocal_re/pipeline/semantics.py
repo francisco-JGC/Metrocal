@@ -16,6 +16,45 @@ import re
 from typing import Any
 
 #: Subprocesos del metodo, en el orden del flujo funcional.
+# Etiquetas de columnas de tablas de referencia, por nombre de tabla del motor.
+#
+# Son capa de presentacion: los nombres del motor (c1..c19) no cambian jamas
+# porque las formulas los referencian. Cada columna es (etiqueta, unidad,
+# regla_documentada); la regla es la relacion que la CABECERA del libro
+# original declara para columnas calculadas — sirve para AVISAR de
+# inconsistencias al editar, nunca para autocorregir (linea roja: las
+# discrepancias se registran, no se corrigen en silencio). Solo se etiqueta
+# lo que la cabecera del original evidencia; el resto queda sin etiqueta.
+TABLE_COLUMNS: dict[str, list[tuple[str, str, str]]] = {
+    # BD Patron!B14:T110 — catalogo de masas patron. Cabeceras del original.
+    "tblbd_patronmasa": [
+        ("N.º", "", ""),
+        ("Código del patrón", "", ""),
+        ("Marca", "", ""),
+        ("Clase", "", ""),
+        ("Masa nominal mN", "", ""),
+        ("Error del certificado δmc", "", ""),
+        ("Masa convencional mc", "", "mc = mN + δmc"),
+        ("Incertidumbre del certificado U95", "", ""),
+        ("Deriva máxima Dmax", "", "Dmax = 4/3 · mpe"),
+        ("Incertidumbre por deriva u(δmD)", "", "u(δmD) = Dmax/√3"),
+        ("Fecha de revisión de deriva", "", ""),
+        ("Error máximo permitido mpe", "", ""),
+        ("Fecha de calibración", "", ""),
+        ("Laboratorio / certificado", "", ""),
+        ("Material", "", ""),
+        ("Densidad ρ", "kg/m³", ""),
+        ("Incertidumbre u(ρ)", "kg/m³", ""),
+        ("Cota superior mN+(mpe−U95)", "", "mN + (mpe − U95)"),
+        ("Cota inferior mN−(mpe−U95)", "", "mN − (mpe − U95)"),
+    ],
+    # kU(E)!E69:Y70 — tabla de factores de cobertura.
+    "rng_ku_e_e69_y70": [
+        ("Grados efectivos de libertad ν", "", ""),
+        ("Factor de cobertura k", "", ""),
+    ],
+}
+
 SUBPROCESSES: dict[str, str] = {
     "identificacion": "Identificación y configuración del instrumento",
     "ambiente": "Condiciones ambientales",

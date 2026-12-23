@@ -390,6 +390,42 @@ y hacer comprensible el flujo metrológico completo. Entregables en
 - **Motor intacto**: ni una fórmula tocada; regresión del golden master tras
   la revisión: **392 coincidencias, 0 diferencias reales**.
 
+## Autoría sin fórmulas y plantillas de subproceso · **COMPLETADA**
+
+Ejecutada el 23 de diciembre de 2026, como continuación acordada de la
+revisión del dominio: que un usuario sin conocimiento del DSL pueda editar y
+componer métodos. Diseño en `docs/domain/METHOD_AUTHORING.md` y ADR 0014.
+
+- **Datos del método** (`/tables/:versión`): editor de tablas de referencia
+  como rejilla (celdas, filas, tablas nuevas), con etiquetas semánticas de
+  columnas (`TABLE_COLUMNS` en `semantics.py`, única fuente), la regla dura
+  celda vacía = ausente ≠ 0, versión de los datos explícita y **avisos de
+  consistencia** para las columnas que el libro original declara calculadas
+  (nunca autocorrección).
+- **Parámetros del método** (`/parameters/:versión`): las 23 constantes
+  (coeficientes CMC incluidos) editables como datos por subproceso, sin
+  exponer fórmulas; el upsert conserva fórmula y procedencia.
+- **Plantillas de subproceso** (ADR 0014): solo nacen por **extracción** de
+  una versión existente (jamás redactadas por la plataforma). Extraer desde la
+  vista Subprocesos; biblioteca en `/templates`; aplicar en una versión
+  borrador («Añadir desde plantilla»). El servidor calcula el cierre de
+  dependencias (las externas quedan declaradas como entradas), rechaza los
+  choques de nombre y deja TODO lo insertado `pending_approval`.
+  Backend: migración `00011_subprocess_templates.sql`, `POST/GET
+  /v1/templates`, `POST /v1/versions/{id}/apply-template`; auditoría
+  `template.extract` / `template.apply` con identidad de sesión.
+- **Generador persistente** `export_semantics.py` para `semantics.gen.ts`
+  (antes se volcaba a mano).
+- **E2E escenario 6** (`scenario-6-authoring.spec.ts`): parámetros → tabla
+  nueva con persistencia → extracción → biblioteca → aplicación a un método
+  nuevo → validación en el motor. En verde.
+- **Regresión del golden master tras todo lo anterior: 392 coincidencias
+  numéricas, 0 diferencias reales** (caso 1 contra el Excel recalculado).
+
+Deuda anotada: el OpenAPI público (`packages/contracts/openapi/metrocal-api.yaml`)
+sigue en fase 0 (solo salud) — documenta la deuda de TODOS los módulos de
+negocio, no solo de este.
+
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 
 Pendiente: pantallas de los módulos empresariales, formularios dinámicos,

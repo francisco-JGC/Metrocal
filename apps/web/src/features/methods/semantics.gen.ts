@@ -1,6 +1,6 @@
 // ARCHIVO GENERADO — no editar a mano.
 // Fuente: tools/reverse-engineering/.../semantics.py (catálogo semántico).
-// Regenerar: el importador de la fase de dominio lo vuelca desde Python.
+// Regenerar: python -m metrocal_re.pipeline.export_semantics
 
 /** Etiquetas de los subprocesos metrológicos, en orden de flujo. */
 export const SUBPROCESSES: Record<string, string> = {
@@ -15,7 +15,7 @@ export const SUBPROCESSES: Record<string, string> = {
   "cobertura": "Grados de libertad y factor de cobertura",
   "resultados": "Resultados por punto de calibración",
   "cmc": "Capacidad de medición y calibración (CMC)",
-  "certificado": "Certificado"
+  "certificado": "Certificado",
 };
 
 /** id calificado -> [nombre comprensible, clave de subproceso, pendiente]. */
@@ -517,6 +517,35 @@ export const SEMANTICS: Record<string, [string, string, boolean]> = {
   'c_cmc_m26': ['CMC escalonada (fila 11)', 'cmc', false],
 };
 
+/** Columnas de tablas de referencia: [etiqueta, unidad, regla documentada]. */
+export const TABLE_COLUMNS: Record<string, [string, string, string][]> = {
+  'tblbd_patronmasa': [
+    ['N.º', '', ''],
+    ['Código del patrón', '', ''],
+    ['Marca', '', ''],
+    ['Clase', '', ''],
+    ['Masa nominal mN', '', ''],
+    ['Error del certificado δmc', '', ''],
+    ['Masa convencional mc', '', 'mc = mN + δmc'],
+    ['Incertidumbre del certificado U95', '', ''],
+    ['Deriva máxima Dmax', '', 'Dmax = 4/3 · mpe'],
+    ['Incertidumbre por deriva u(δmD)', '', 'u(δmD) = Dmax/√3'],
+    ['Fecha de revisión de deriva', '', ''],
+    ['Error máximo permitido mpe', '', ''],
+    ['Fecha de calibración', '', ''],
+    ['Laboratorio / certificado', '', ''],
+    ['Material', '', ''],
+    ['Densidad ρ', 'kg/m³', ''],
+    ['Incertidumbre u(ρ)', 'kg/m³', ''],
+    ['Cota superior mN+(mpe−U95)', '', 'mN + (mpe − U95)'],
+    ['Cota inferior mN−(mpe−U95)', '', 'mN − (mpe − U95)'],
+  ],
+  'rng_ku_e_e69_y70': [
+    ['Grados efectivos de libertad ν', '', ''],
+    ['Factor de cobertura k', '', ''],
+  ],
+};
+
 /** Nombre comprensible de una variable; si no hay semántica, su id. */
 export function semanticName(qualified: string): string {
   return SEMANTICS[qualified]?.[0] ?? qualified;
@@ -525,4 +554,9 @@ export function semanticName(qualified: string): string {
 /** Clave del subproceso de una variable ('presupuesto' por omisión). */
 export function subprocessOf(qualified: string): string {
   return SEMANTICS[qualified]?.[1] ?? 'presupuesto';
+}
+
+/** Etiqueta de una columna de tabla de referencia; si no hay, su nombre. */
+export function tableColumnLabel(table: string, index: number, fallback: string): string {
+  return TABLE_COLUMNS[table]?.[index]?.[0] || fallback;
 }

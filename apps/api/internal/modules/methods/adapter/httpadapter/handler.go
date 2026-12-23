@@ -54,6 +54,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Get("/{id}/certificate-profiles", h.listCertificateProfiles)
 		r.Put("/{id}/certificate-profiles", h.upsertCertificateProfile)
 		r.Put("/{id}/sections", h.upsertSection)
+		r.Post("/{id}/apply-template", h.applyTemplate)
 		r.Get("/{id}/runs", h.listRuns)
 	})
 	r.Route("/v1/certificate-drafts", func(r chi.Router) {
@@ -76,6 +77,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Get("/{id}/certificate-drafts", h.listDrafts)
 		r.Post("/{id}/certificate-drafts", h.registerDraft)
 	})
+	h.templateRoutes(r)
 	r.Get("/v1/catalog/functions", h.functionCatalog)
 }
 
@@ -99,6 +101,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteProblem(w, r, http.StatusConflict, "version_inmutable", err.Error())
 	case errors.Is(err, domain.ErrVariableInUse):
 		httpx.WriteProblem(w, r, http.StatusConflict, "variable_en_uso", err.Error())
+	case errors.Is(err, domain.ErrTemplateConflict):
+		httpx.WriteProblem(w, r, http.StatusConflict, "plantilla_en_conflicto", err.Error())
 	case errors.Is(err, domain.ErrConflict):
 		httpx.WriteProblem(w, r, http.StatusConflict, "conflicto_de_concurrencia", err.Error())
 	case errors.Is(err, domain.ErrInvalidKey):

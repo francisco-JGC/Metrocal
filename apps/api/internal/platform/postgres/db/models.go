@@ -319,6 +319,21 @@ type MetrocalRevokedSession struct {
 	ExpiresAt pgtype.Timestamptz
 }
 
+type MetrocalSubprocessTemplate struct {
+	ID               pgtype.UUID
+	Name             string
+	Title            string
+	Description      string
+	OriginVersionID  pgtype.UUID
+	OriginMethodCode string
+	OriginLabel      string
+	Inputs           []byte
+	Variables        []byte
+	Blocks           []byte
+	ReferenceTables  []byte
+	CreatedAt        pgtype.Timestamptz
+}
+
 type MetrocalUserAccount struct {
 	ID           pgtype.UUID
 	Email        string

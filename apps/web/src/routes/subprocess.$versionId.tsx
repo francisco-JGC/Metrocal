@@ -9,6 +9,8 @@ import { definitionQuery, runsQuery, runQuery } from '@/features/methods/api/met
 import { engineKey } from '@/features/methods/api/engine-values';
 import { SEMANTICS, SUBPROCESSES, semanticName, subprocessOf } from '@/features/methods/semantics.gen';
 import { Equation } from '@/features/methods/components/equation';
+import { SaveTemplateControl } from '@/features/methods/components/save-template';
+import { useSession } from '@/features/auth/hooks/use-session';
 import type { Variable } from '@/features/methods/api/types';
 
 export const Route = createFileRoute('/subprocess/$versionId')({
@@ -32,6 +34,7 @@ const ROLE_LABEL: Record<string, string> = {
  */
 function SubprocessPage() {
   const { versionId } = Route.useParams();
+  const session = useSession();
   const definition = useQuery(definitionQuery(versionId)).data;
   const runs = useQuery(runsQuery(versionId));
   const lastRunId = runs.data?.items[0]?.id ?? '';
@@ -105,6 +108,13 @@ function SubprocessPage() {
             </CardHeader>
             {isOpen ? (
               <CardContent className="space-y-2">
+                {session.canConfigure ? (
+                  <SaveTemplateControl
+                    definition={definition}
+                    subprocessKey={key}
+                    subprocessLabel={label}
+                  />
+                ) : null}
                 {items.map(({ variable, qualified }) => {
                   const pending = SEMANTICS[qualified]?.[2] ?? false;
                   const isExpanded = expanded === qualified;

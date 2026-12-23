@@ -11,6 +11,7 @@ import { FormulaEditor } from '@/features/methods/components/formula-editor';
 import { ValidationReport } from '@/features/methods/components/validation-report';
 import { VariableTable } from '@/features/methods/components/variable-table';
 import { FormulaTester } from '@/features/methods/components/formula-tester';
+import { ApplyTemplateControl } from '@/features/methods/components/apply-template';
 
 export const Route = createFileRoute('/versions/$id')({
   loader: ({ context, params }) => context.queryClient.ensureQueryData(definitionQuery(params.id)),
@@ -119,6 +120,16 @@ function VersionEditorPage() {
           </Link>
         </Button>
         <Button size="sm" variant="outline" asChild>
+          <Link to="/tables/$versionId" params={{ versionId: id }}>
+            Datos del método
+          </Link>
+        </Button>
+        <Button size="sm" variant="outline" asChild>
+          <Link to="/parameters/$versionId" params={{ versionId: id }}>
+            Parámetros
+          </Link>
+        </Button>
+        <Button size="sm" variant="outline" asChild>
           <Link to="/certificates/$versionId" params={{ versionId: id }}>
             Certificados
           </Link>
@@ -132,6 +143,8 @@ function VersionEditorPage() {
       </div>
 
       {editor.validate.data ? <ValidationReport report={editor.validate.data} /> : null}
+
+      {session.canConfigure && editor.editable ? <ApplyTemplateControl versionId={id} /> : null}
 
       <Card>
         <CardHeader>

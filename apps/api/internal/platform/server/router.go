@@ -76,6 +76,7 @@ func NewRouter(deps Dependencies) http.Handler {
 	methodsService := methodsapp.NewService(
 		repository,
 		repository,
+		repository,
 		methodsengine.NewAdapter(deps.Engine),
 		methodsaudit.NewAuditor(auditRecorder),
 		repository,

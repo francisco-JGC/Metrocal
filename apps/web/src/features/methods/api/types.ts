@@ -119,6 +119,40 @@ export interface ReferenceTable {
   provenance?: string;
 }
 
+/** Dependencia externa declarada por una plantilla de subproceso. */
+export interface TemplateInput {
+  key: string;
+  block_name?: string;
+  data_type: VariableDataType;
+  unit?: string;
+  description?: string;
+}
+
+/** Plantilla de subproceso extraída de una versión (ADR 0014). */
+export interface SubprocessTemplate {
+  id: string;
+  name: string;
+  title: string;
+  description?: string;
+  origin_version_id: string;
+  origin_method_code: string;
+  origin_label: string;
+  inputs: TemplateInput[];
+  variables: Variable[];
+  blocks: Block[];
+  reference_tables: ReferenceTable[];
+  created_at: string;
+}
+
+/** Resumen de lo insertado al aplicar una plantilla. */
+export interface ApplyTemplateResult {
+  created_variables: number;
+  created_blocks: number;
+  created_tables: number;
+  created_inputs: number;
+  pending_inputs: TemplateInput[];
+}
+
 /** Definición completa de una versión. */
 export interface Definition {
   method: Method;

@@ -24,6 +24,8 @@ var (
 	ErrVariableInUse = errors.New("la variable es usada por otras fórmulas")
 	// ErrConflict indica un choque de concurrencia optimista.
 	ErrConflict = errors.New("la versión fue modificada por otro usuario")
+	// ErrTemplateConflict señala nombres ya ocupados al aplicar una plantilla.
+	ErrTemplateConflict = errors.New("la plantilla choca con nombres existentes en la versión")
 )
 
 // VersionStatus es el estado del ciclo de vida de una versión.

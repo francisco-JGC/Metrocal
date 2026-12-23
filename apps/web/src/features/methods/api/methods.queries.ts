@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/api-client';
 import type {
+  ApplyTemplateResult,
   Block,
   CertificateDraft,
   CertificateProfile,
@@ -9,7 +10,9 @@ import type {
   EngineFunction,
   FormulaPreview,
   Method,
+  ReferenceTable,
   Run,
+  SubprocessTemplate,
   ValidationReport,
   Variable,
   Version,
@@ -109,6 +112,66 @@ export function useDeleteBlock(versionId: string) {
     mutationFn: (name: string) =>
       apiRequest<void>(`/v1/versions/${versionId}/blocks/${encodeURIComponent(name)}`, {
         method: 'DELETE',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['versions', versionId] });
+    },
+  });
+}
+
+/** Reemplaza una tabla de referencia completa (solo versiones editables). */
+export function useUpsertReferenceTable(versionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (table: ReferenceTable) =>
+      apiRequest<ReferenceTable>(`/v1/versions/${versionId}/reference-tables`, {
+        method: 'PUT',
+        body: table,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['versions', versionId] });
+    },
+  });
+}
+
+/** Biblioteca de plantillas de subproceso de la instalación. */
+export const templatesQuery = queryOptions({
+  queryKey: ['templates'] as const,
+  queryFn: ({ signal }) =>
+    apiRequest<Collection<SubprocessTemplate>>('/v1/templates', { signal }),
+});
+
+/** Petición de extracción de una plantilla desde una versión. */
+export interface ExtractTemplateRequest {
+  name: string;
+  title: string;
+  description: string;
+  version_id: string;
+  variables: Array<{ block_name: string; key: string }>;
+  blocks: string[];
+  reference_tables: string[];
+}
+
+/** Congela una plantilla desde una versión existente. */
+export function useExtractTemplate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: ExtractTemplateRequest) =>
+      apiRequest<SubprocessTemplate>('/v1/templates', { method: 'POST', body: request }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['templates'] });
+    },
+  });
+}
+
+/** Inserta una plantilla en una versión borrador. */
+export function useApplyTemplate(versionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (templateId: string) =>
+      apiRequest<ApplyTemplateResult>(`/v1/versions/${versionId}/apply-template`, {
+        method: 'POST',
+        body: { template_id: templateId },
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['versions', versionId] });

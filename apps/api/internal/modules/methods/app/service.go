@@ -19,6 +19,7 @@ import (
 type Service struct {
 	repository domain.Repository
 	sessions   domain.SessionRepository
+	templates  domain.TemplateRepository
 	engine     domain.Engine
 	auditor    domain.Auditor
 	tx         domain.TransactionRunner
@@ -29,6 +30,7 @@ type Service struct {
 func NewService(
 	repository domain.Repository,
 	sessions domain.SessionRepository,
+	templates domain.TemplateRepository,
 	engine domain.Engine,
 	auditor domain.Auditor,
 	tx domain.TransactionRunner,
@@ -37,6 +39,7 @@ func NewService(
 	return &Service{
 		repository: repository,
 		sessions:   sessions,
+		templates:  templates,
 		engine:     engine,
 		auditor:    auditor,
 		tx:         tx,

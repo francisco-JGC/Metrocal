@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuditRouteImport } from './routes/audit'
 import { Route as SystemRouteImport } from './routes/system'
+import { Route as TemplatesRouteImport } from './routes/templates'
 import { Route as CalibrateVersionIdRouteImport } from './routes/calibrate.$versionId'
 import { Route as CaptureSessionIdRouteImport } from './routes/capture.$sessionId'
 import { Route as CertificatesVersionIdRouteImport } from './routes/certificates.$versionId'
@@ -20,7 +21,9 @@ import { Route as FormsVersionIdRouteImport } from './routes/forms.$versionId'
 import { Route as LaboratoryIdRouteImport } from './routes/laboratory.$id'
 import { Route as MethodsIndexRouteImport } from './routes/methods.index'
 import { Route as MethodsCodeRouteImport } from './routes/methods.$code'
+import { Route as ParametersVersionIdRouteImport } from './routes/parameters.$versionId'
 import { Route as SubprocessVersionIdRouteImport } from './routes/subprocess.$versionId'
+import { Route as TablesVersionIdRouteImport } from './routes/tables.$versionId'
 import { Route as VersionsIdRouteImport } from './routes/versions.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -36,6 +39,11 @@ const AuditRoute = AuditRouteImport.update({
 const SystemRoute = SystemRouteImport.update({
   id: '/system',
   path: '/system',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TemplatesRoute = TemplatesRouteImport.update({
+  id: '/templates',
+  path: '/templates',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CalibrateVersionIdRoute = CalibrateVersionIdRouteImport.update({
@@ -78,9 +86,19 @@ const MethodsCodeRoute = MethodsCodeRouteImport.update({
   path: '/methods/$code',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ParametersVersionIdRoute = ParametersVersionIdRouteImport.update({
+  id: '/parameters/$versionId',
+  path: '/parameters/$versionId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SubprocessVersionIdRoute = SubprocessVersionIdRouteImport.update({
   id: '/subprocess/$versionId',
   path: '/subprocess/$versionId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TablesVersionIdRoute = TablesVersionIdRouteImport.update({
+  id: '/tables/$versionId',
+  path: '/tables/$versionId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const VersionsIdRoute = VersionsIdRouteImport.update({
@@ -93,6 +111,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/audit': typeof AuditRoute
   '/system': typeof SystemRoute
+  '/templates': typeof TemplatesRoute
   '/calibrate/$versionId': typeof CalibrateVersionIdRoute
   '/capture/$sessionId': typeof CaptureSessionIdRoute
   '/certificates/$versionId': typeof CertificatesVersionIdRoute
@@ -100,7 +119,9 @@ export interface FileRoutesByFullPath {
   '/forms/$versionId': typeof FormsVersionIdRoute
   '/laboratory/$id': typeof LaboratoryIdRoute
   '/methods/$code': typeof MethodsCodeRoute
+  '/parameters/$versionId': typeof ParametersVersionIdRoute
   '/subprocess/$versionId': typeof SubprocessVersionIdRoute
+  '/tables/$versionId': typeof TablesVersionIdRoute
   '/versions/$id': typeof VersionsIdRoute
   '/methods/': typeof MethodsIndexRoute
 }
@@ -108,6 +129,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/audit': typeof AuditRoute
   '/system': typeof SystemRoute
+  '/templates': typeof TemplatesRoute
   '/calibrate/$versionId': typeof CalibrateVersionIdRoute
   '/capture/$sessionId': typeof CaptureSessionIdRoute
   '/certificates/$versionId': typeof CertificatesVersionIdRoute
@@ -115,7 +137,9 @@ export interface FileRoutesByTo {
   '/forms/$versionId': typeof FormsVersionIdRoute
   '/laboratory/$id': typeof LaboratoryIdRoute
   '/methods/$code': typeof MethodsCodeRoute
+  '/parameters/$versionId': typeof ParametersVersionIdRoute
   '/subprocess/$versionId': typeof SubprocessVersionIdRoute
+  '/tables/$versionId': typeof TablesVersionIdRoute
   '/versions/$id': typeof VersionsIdRoute
   '/methods': typeof MethodsIndexRoute
 }
@@ -124,6 +148,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/audit': typeof AuditRoute
   '/system': typeof SystemRoute
+  '/templates': typeof TemplatesRoute
   '/calibrate/$versionId': typeof CalibrateVersionIdRoute
   '/capture/$sessionId': typeof CaptureSessionIdRoute
   '/certificates/$versionId': typeof CertificatesVersionIdRoute
@@ -131,7 +156,9 @@ export interface FileRoutesById {
   '/forms/$versionId': typeof FormsVersionIdRoute
   '/laboratory/$id': typeof LaboratoryIdRoute
   '/methods/$code': typeof MethodsCodeRoute
+  '/parameters/$versionId': typeof ParametersVersionIdRoute
   '/subprocess/$versionId': typeof SubprocessVersionIdRoute
+  '/tables/$versionId': typeof TablesVersionIdRoute
   '/versions/$id': typeof VersionsIdRoute
   '/methods/': typeof MethodsIndexRoute
 }
@@ -141,6 +168,7 @@ export interface FileRouteTypes {
     | '/'
     | '/audit'
     | '/system'
+    | '/templates'
     | '/calibrate/$versionId'
     | '/capture/$sessionId'
     | '/certificates/$versionId'
@@ -148,7 +176,9 @@ export interface FileRouteTypes {
     | '/forms/$versionId'
     | '/laboratory/$id'
     | '/methods/$code'
+    | '/parameters/$versionId'
     | '/subprocess/$versionId'
+    | '/tables/$versionId'
     | '/versions/$id'
     | '/methods/'
   fileRoutesByTo: FileRoutesByTo
@@ -156,6 +186,7 @@ export interface FileRouteTypes {
     | '/'
     | '/audit'
     | '/system'
+    | '/templates'
     | '/calibrate/$versionId'
     | '/capture/$sessionId'
     | '/certificates/$versionId'
@@ -163,7 +194,9 @@ export interface FileRouteTypes {
     | '/forms/$versionId'
     | '/laboratory/$id'
     | '/methods/$code'
+    | '/parameters/$versionId'
     | '/subprocess/$versionId'
+    | '/tables/$versionId'
     | '/versions/$id'
     | '/methods'
   id:
@@ -171,6 +204,7 @@ export interface FileRouteTypes {
     | '/'
     | '/audit'
     | '/system'
+    | '/templates'
     | '/calibrate/$versionId'
     | '/capture/$sessionId'
     | '/certificates/$versionId'
@@ -178,7 +212,9 @@ export interface FileRouteTypes {
     | '/forms/$versionId'
     | '/laboratory/$id'
     | '/methods/$code'
+    | '/parameters/$versionId'
     | '/subprocess/$versionId'
+    | '/tables/$versionId'
     | '/versions/$id'
     | '/methods/'
   fileRoutesById: FileRoutesById
@@ -187,6 +223,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuditRoute: typeof AuditRoute
   SystemRoute: typeof SystemRoute
+  TemplatesRoute: typeof TemplatesRoute
   CalibrateVersionIdRoute: typeof CalibrateVersionIdRoute
   CaptureSessionIdRoute: typeof CaptureSessionIdRoute
   CertificatesVersionIdRoute: typeof CertificatesVersionIdRoute
@@ -194,7 +231,9 @@ export interface RootRouteChildren {
   FormsVersionIdRoute: typeof FormsVersionIdRoute
   LaboratoryIdRoute: typeof LaboratoryIdRoute
   MethodsCodeRoute: typeof MethodsCodeRoute
+  ParametersVersionIdRoute: typeof ParametersVersionIdRoute
   SubprocessVersionIdRoute: typeof SubprocessVersionIdRoute
+  TablesVersionIdRoute: typeof TablesVersionIdRoute
   VersionsIdRoute: typeof VersionsIdRoute
   MethodsIndexRoute: typeof MethodsIndexRoute
 }
@@ -220,6 +259,13 @@ declare module '@tanstack/react-router' {
       path: '/system'
       fullPath: '/system'
       preLoaderRoute: typeof SystemRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/templates': {
+      id: '/templates'
+      path: '/templates'
+      fullPath: '/templates'
+      preLoaderRoute: typeof TemplatesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/calibrate/$versionId': {
@@ -278,11 +324,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MethodsCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/parameters/$versionId': {
+      id: '/parameters/$versionId'
+      path: '/parameters/$versionId'
+      fullPath: '/parameters/$versionId'
+      preLoaderRoute: typeof ParametersVersionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/subprocess/$versionId': {
       id: '/subprocess/$versionId'
       path: '/subprocess/$versionId'
       fullPath: '/subprocess/$versionId'
       preLoaderRoute: typeof SubprocessVersionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tables/$versionId': {
+      id: '/tables/$versionId'
+      path: '/tables/$versionId'
+      fullPath: '/tables/$versionId'
+      preLoaderRoute: typeof TablesVersionIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/versions/$id': {
@@ -299,6 +359,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuditRoute: AuditRoute,
   SystemRoute: SystemRoute,
+  TemplatesRoute: TemplatesRoute,
   CalibrateVersionIdRoute: CalibrateVersionIdRoute,
   CaptureSessionIdRoute: CaptureSessionIdRoute,
   CertificatesVersionIdRoute: CertificatesVersionIdRoute,
@@ -306,7 +367,9 @@ const rootRouteChildren: RootRouteChildren = {
   FormsVersionIdRoute: FormsVersionIdRoute,
   LaboratoryIdRoute: LaboratoryIdRoute,
   MethodsCodeRoute: MethodsCodeRoute,
+  ParametersVersionIdRoute: ParametersVersionIdRoute,
   SubprocessVersionIdRoute: SubprocessVersionIdRoute,
+  TablesVersionIdRoute: TablesVersionIdRoute,
   VersionsIdRoute: VersionsIdRoute,
   MethodsIndexRoute: MethodsIndexRoute,
 }
