@@ -42,6 +42,9 @@ type Querier interface {
 	GetVersion(ctx context.Context, id pgtype.UUID) (MetrocalMethodVersion, error)
 	// Inserta un evento de auditoria encadenado al anterior.
 	InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) (InsertAuditEventRow, error)
+	IsSessionRevoked(ctx context.Context, tokenHash []byte) (bool, error)
+	// Recorrido completo para verificar el encadenamiento por hash.
+	ListAllAuditEvents(ctx context.Context) ([]ListAllAuditEventsRow, error)
 	// Historial de un recurso, de lo mas reciente a lo mas antiguo.
 	ListAuditEventsByResource(ctx context.Context, arg ListAuditEventsByResourceParams) ([]MetrocalAuditEvent, error)
 	ListBlocks(ctx context.Context, versionID pgtype.UUID) ([]MetrocalMethodBlock, error)
@@ -59,6 +62,8 @@ type Querier interface {
 	ListUsers(ctx context.Context) ([]MetrocalUserAccount, error)
 	ListVariables(ctx context.Context, versionID pgtype.UUID) ([]MetrocalMethodVariable, error)
 	ListVersionsByMethod(ctx context.Context, methodID pgtype.UUID) ([]MetrocalMethodVersion, error)
+	PurgeExpiredRevocations(ctx context.Context) error
+	RevokeSession(ctx context.Context, arg RevokeSessionParams) error
 	UpdateSessionInputs(ctx context.Context, arg UpdateSessionInputsParams) (MetrocalCalibrationSession, error)
 	UpdateVariableFormula(ctx context.Context, arg UpdateVariableFormulaParams) (MetrocalMethodVariable, error)
 	// El disparador de la base impide alterar el contenido de una version

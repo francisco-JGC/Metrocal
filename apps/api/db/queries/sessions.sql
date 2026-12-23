@@ -1,7 +1,11 @@
 -- name: CreateSession :one
 INSERT INTO metrocal.calibration_session (
-    version_id, reference, instrument_code, technician, inputs
-) VALUES (@version_id, @reference, @instrument_code, @technician, @inputs)
+    version_id, reference, instrument_code, technician, inputs,
+    client_name, client_address, certificate_number, details
+) VALUES (
+    @version_id, @reference, @instrument_code, @technician, @inputs,
+    @client_name, @client_address, @certificate_number, @details
+)
 RETURNING *;
 
 -- name: GetSession :one

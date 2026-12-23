@@ -1,6 +1,17 @@
 # Preparación del piloto — estado de cierre
 
-**Fecha:** 23 de diciembre de 2026
+**Fecha:** 23 de diciembre de 2026 · actualizado tras la fase 4 (estabilización)
+
+## Añadido por la fase 4
+
+- Sesiones revocables en servidor; Monaco auto-alojado (sin CDN) con DOMPurify
+  corregido; cadena de auditoría verificable (`/v1/audit/verify`) y canónica.
+- Campos administrativos del certificado (cliente, número provisional,
+  detalles del instrumento) capturados en la sesión e impresos.
+- Entorno de demostración reproducible e idempotente (`scripts/demo-seed.py`)
+  y recorrido de 16 pasos verificado por Playwright (`demo-journey.spec.ts`).
+- Respaldo/restauración y reinicio de servicios verificados.
+- Regresión matemática contra el Excel recalculado: 0 diferencias.
 
 ## Criterios de cierre (§14 de la fase 3)
 

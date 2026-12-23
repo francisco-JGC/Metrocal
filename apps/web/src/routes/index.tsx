@@ -1,27 +1,123 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { useQuery } from '@tanstack/react-query';
+import { ClipboardList, FlaskConical, ScrollText, Workflow } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SystemStatus } from '@/features/health/components/system-status';
-import { t } from '@/i18n/es';
+import { methodsQuery } from '@/features/methods/api/methods.queries';
+import { useSession } from '@/features/auth/hooks/use-session';
 
 export const Route = createFileRoute('/')({
   component: HomePage,
 });
 
+/** Panel de inicio: accesos por rol y estado de la plataforma. */
 function HomePage() {
+  const session = useSession();
+  const methods = useQuery(methodsQuery);
+  const items = methods.data?.items ?? [];
+
+  const actions = [
+    {
+      to: '/methods',
+      icon: FlaskConical,
+      title: 'Métodos de calibración',
+      description: 'Versiones, variables, bloques y fórmulas.',
+      show: true,
+    },
+    {
+      to: '/methods',
+      icon: Workflow,
+      title: 'Configurar un método',
+      description: 'Diseñador visual, formularios y certificados.',
+      show: session.canConfigure,
+    },
+    {
+      to: '/methods',
+      icon: ClipboardList,
+      title: 'Capturar una calibración',
+      description: 'Abra el método y use «Capturar calibración».',
+      show: session.canOperate,
+    },
+    {
+      to: '/audit',
+      icon: ScrollText,
+      title: 'Auditoría',
+      description: 'Cada acción con su usuario, antes y después.',
+      show: true,
+    },
+  ] as const;
+
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <CardTitle>{t.home.title}</CardTitle>
-          <CardDescription>{t.home.description}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <p className="border-warning/40 bg-warning/10 rounded-md border p-3 text-sm">
-            {t.home.notice}
-          </p>
-        </CardContent>
-      </Card>
-      <SystemStatus />
+    <div className="space-y-5">
+      <header className="space-y-1">
+        <h1 className="text-lg font-semibold">
+          Hola, {session.user?.display_name || session.user?.email}
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          Plataforma de gestión metrológica. Ningún método está validado ni aprobado:
+          todos los resultados y certificados son borradores.
+        </p>
+      </header>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {actions
+          .filter((action) => action.show)
+          .map((action) => (
+            <Link
+              key={action.title}
+              to={action.to}
+              className="border-border hover:bg-accent/50 block rounded-lg border p-4"
+            >
+              <action.icon aria-hidden className="text-muted-foreground mb-2 size-5" />
+              <p className="text-sm font-medium">{action.title}</p>
+              <p className="text-muted-foreground mt-1 text-xs">{action.description}</p>
+            </Link>
+          ))}
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Métodos disponibles</CardTitle>
+            <CardDescription>
+              {methods.isPending ? 'Cargando…' : `${items.length} métodos configurados.`}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-1 text-sm">
+              {items.slice(0, 6).map((method) => (
+                <li key={method.code}>
+                  <Link
+                    to="/methods/$code"
+                    params={{ code: method.code }}
+                    className="hover:underline"
+                  >
+                    <span className="font-mono text-xs">{method.code}</span>{' '}
+                    <span className="text-muted-foreground">— {method.name}</span>
+                  </Link>
+                </li>
+              ))}
+              {items.length > 6 ? (
+                <li>
+                  <Link to="/methods" className="text-muted-foreground text-xs hover:underline">
+                    … y {items.length - 6} más
+                  </Link>
+                </li>
+              ) : null}
+            </ul>
+          </CardContent>
+        </Card>
+        <SystemStatus />
+      </div>
+
+      <p className="text-sm">
+        <Badge variant="destructive">BORRADOR</Badge>{' '}
+        <span className="text-muted-foreground">
+          Esta instalación no emite certificados oficiales: la validación y aprobación
+          corresponden a Metrocal.
+        </span>
+      </p>
     </div>
   );
 }

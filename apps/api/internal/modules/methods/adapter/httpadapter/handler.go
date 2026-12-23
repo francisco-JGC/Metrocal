@@ -462,6 +462,7 @@ func (h *Handler) executeSession(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) executeLaboratory(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		VersionID string                        `json:"version_id"`
+		SessionID string                        `json:"session_id"`
 		Inputs    map[string]domain.EngineValue `json:"inputs"`
 	}
 	if !decode(w, r, &body) {
@@ -469,6 +470,7 @@ func (h *Handler) executeLaboratory(w http.ResponseWriter, r *http.Request) {
 	}
 	run, err := h.service.Execute(r.Context(), app.ExecuteOptions{
 		VersionID:     body.VersionID,
+		SessionID:     body.SessionID,
 		Inputs:        body.Inputs,
 		CorrelationID: httpx.CorrelationID(r.Context()),
 	})

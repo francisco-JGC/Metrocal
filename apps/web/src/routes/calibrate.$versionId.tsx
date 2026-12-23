@@ -50,6 +50,40 @@ function CalibratePage() {
         </p>
       </header>
 
+      <Card>
+        <CardHeader>
+          <CardTitle>Identificación de la calibración</CardTitle>
+          <CardDescription>
+            Con referencia rellena se crea una calibración real (sesión persistida) y el
+            certificado imprimirá estos datos. Vacía, es una prueba de laboratorio.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {(
+              [
+                ['reference', 'Referencia'],
+                ['certificate_number', 'Nº de certificado (provisional)'],
+                ['instrument_code', 'Código del instrumento'],
+                ['technician', 'Técnico'],
+                ['client_name', 'Cliente'],
+                ['client_address', 'Dirección del cliente'],
+              ] as const
+            ).map(([key, label]) => (
+              <div key={key} className="space-y-1.5">
+                <Label htmlFor={`adm-${key}`}>{label}</Label>
+                <Input
+                  id={`adm-${key}`}
+                  value={capture.state.admin?.[key] ?? ''}
+                  onChange={(event) => capture.setAdmin(key, event.target.value)}
+                  disabled={!session.canOperate}
+                />
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
       {definition.sections.length > 0 ? (
         // Formulario configurado por el diseñador: se renderiza tal cual.
         <Card>
@@ -133,7 +167,10 @@ function CalibratePage() {
       ))}
 
       <div className="bg-background sticky bottom-16 flex flex-wrap gap-2 py-2 sm:bottom-0">
-        <Button onClick={capture.execute} disabled={capture.executing || !session.canOperate}>
+        <Button
+          onClick={() => void capture.execute()}
+          disabled={capture.executing || !session.canOperate}
+        >
           <Play aria-hidden />
           {capture.executing ? 'Procesando…' : 'Procesar calibración'}
         </Button>

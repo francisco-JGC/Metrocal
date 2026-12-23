@@ -72,3 +72,11 @@ LIMIT @page_size OFFSET @page_offset;
 -- Serializa el encadenamiento de la bitacora entre transacciones. El cerrojo
 -- consultivo se libera automaticamente al confirmar o revertir.
 SELECT pg_advisory_xact_lock(815001);
+
+-- name: ListAllAuditEvents :many
+-- Recorrido completo para verificar el encadenamiento por hash.
+SELECT id, actor_label, action, resource_type, resource_id,
+       coalesce(correlation_id, '') AS correlation_id, payload,
+       previous_hash, entry_hash
+FROM metrocal.audit_event
+ORDER BY id;

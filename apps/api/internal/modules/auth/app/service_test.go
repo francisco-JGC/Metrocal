@@ -46,9 +46,27 @@ func (m *memoryRepository) List(_ context.Context) ([]domain.User, error) {
 	return m.users, nil
 }
 
+// memoryRevoker es un doble en memoria del puerto de revocacion.
+type memoryRevoker struct {
+	revoked map[string]time.Time
+}
+
+func (m *memoryRevoker) Revoke(_ context.Context, hash []byte, expiresAt time.Time) error {
+	if m.revoked == nil {
+		m.revoked = map[string]time.Time{}
+	}
+	m.revoked[string(hash)] = expiresAt
+	return nil
+}
+
+func (m *memoryRevoker) IsRevoked(_ context.Context, hash []byte) (bool, error) {
+	expiry, found := m.revoked[string(hash)]
+	return found && time.Now().Before(expiry), nil
+}
+
 func TestLoginAndIdentifyRoundTrip(t *testing.T) {
 	repo := &memoryRepository{}
-	service := NewService(repo, "clave-de-firma-de-pruebas")
+	service := NewService(repo, &memoryRevoker{}, "clave-de-firma-de-pruebas")
 	ctx := context.Background()
 
 	created, err := service.Bootstrap(ctx, "Admin@Metrocal.local", "contrasena-larga", "Admin")
@@ -94,5 +112,32 @@ func TestLoginAndIdentifyRoundTrip(t *testing.T) {
 	service.now = func() time.Time { return time.Now().Add(TokenTTL + time.Hour) }
 	if _, err := service.Identify(ctx, token); err == nil {
 		t.Fatal("una ficha expirada debe rechazarse")
+	}
+}
+
+// La revocacion invalida la ficha aunque su firma y expiracion sean validas.
+func TestRevokedTokenIsRejected(t *testing.T) {
+	repo := &memoryRepository{}
+	service := NewService(repo, &memoryRevoker{}, "clave-de-firma-de-pruebas")
+	ctx := context.Background()
+	if _, err := service.Bootstrap(ctx, "a@x.io", "contrasena-larga", ""); err != nil {
+		t.Fatalf("bootstrap: %v", err)
+	}
+	_, token, err := service.Login(ctx, "a@x.io", "contrasena-larga")
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	if _, err := service.Identify(ctx, token); err != nil {
+		t.Fatalf("la ficha recien emitida debe ser valida: %v", err)
+	}
+	if err := service.Revoke(ctx, token); err != nil {
+		t.Fatalf("revocar: %v", err)
+	}
+	if _, err := service.Identify(ctx, token); err == nil {
+		t.Fatal("una ficha revocada debe rechazarse")
+	}
+	// Revocar una ficha ya invalida no es un error.
+	if err := service.Revoke(ctx, token+"x"); err != nil {
+		t.Fatalf("revocar una ficha invalida no debe fallar: %v", err)
 	}
 }

@@ -25,18 +25,39 @@ const TokenTTL = 12 * time.Hour
 // Service orquesta los casos de uso de autenticacion.
 type Service struct {
 	repository domain.Repository
+	revoker    domain.SessionRevoker
 	signingKey []byte
 	now        func() time.Time
 }
 
-// NewService construye el servicio con su puerto de persistencia y la clave
-// de firma de sesiones (nunca se registra en logs).
-func NewService(repository domain.Repository, signingKey string) *Service {
+// NewService construye el servicio con sus puertos y la clave de firma de
+// sesiones (nunca se registra en logs).
+func NewService(
+	repository domain.Repository, revoker domain.SessionRevoker, signingKey string,
+) *Service {
 	return &Service{
 		repository: repository,
+		revoker:    revoker,
 		signingKey: []byte(signingKey),
 		now:        time.Now,
 	}
+}
+
+// tokenHash identifica una ficha sin almacenarla: sha256 de la ficha entera.
+func tokenHash(token string) []byte {
+	digest := sha256.Sum256([]byte(token))
+	return digest[:]
+}
+
+// Revoke invalida una ficha concreta hasta su expiracion natural: a partir
+// de aqui, Identify la rechaza aunque la firma siga siendo valida.
+func (s *Service) Revoke(ctx context.Context, token string) error {
+	payload, err := s.verify(token)
+	if err != nil {
+		// Una ficha ya invalida no necesita revocacion.
+		return nil
+	}
+	return s.revoker.Revoke(ctx, tokenHash(token), time.Unix(payload.ExpiresAt, 0))
 }
 
 // claims es la carga util de la ficha de sesion.
@@ -64,9 +85,16 @@ func (s *Service) Login(ctx context.Context, email, password string) (domain.Use
 }
 
 // Identify resuelve la ficha de una peticion a su usuario activo.
+//
+// Una ficha revocada se rechaza aunque su firma y su expiracion sean
+// validas; una cuenta desactivada tambien (GetByID filtra por activa).
 func (s *Service) Identify(ctx context.Context, token string) (domain.User, error) {
 	payload, err := s.verify(token)
 	if err != nil {
+		return domain.User{}, domain.ErrNotAuthenticated
+	}
+	revoked, err := s.revoker.IsRevoked(ctx, tokenHash(token))
+	if err != nil || revoked {
 		return domain.User{}, domain.ErrNotAuthenticated
 	}
 	user, err := s.repository.GetByID(ctx, payload.UserID)

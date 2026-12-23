@@ -206,6 +206,10 @@ var documentTemplate = template.Must(template.New("certificate").Parse(`<!doctyp
   h2 { font-size: 11pt; margin: 18px 0 6px; border-bottom: 1px solid #cbd5e1; padding-bottom: 3px; }
   .meta { color: #475569; font-size: 9.5pt; }
   table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  /* Paginacion: no cortar filas ni notas entre paginas; repetir encabezados. */
+  tr, .note { break-inside: avoid; }
+  thead { display: table-header-group; }
+  h2 { break-after: avoid; }
   th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #e2e8f0; font-size: 10pt; }
   th { color: #475569; font-weight: 600; font-size: 9pt; text-transform: uppercase; }
   td.value { font-variant-numeric: tabular-nums; font-family: ui-monospace, monospace; }

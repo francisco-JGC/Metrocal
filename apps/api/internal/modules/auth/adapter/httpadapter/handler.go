@@ -104,8 +104,17 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
+	// La ficha se revoca en el servidor: limpiar la cookie no basta, porque
+	// una copia robada seguiria siendo valida hasta expirar.
+	if cookie, err := r.Cookie(CookieName); err == nil && cookie.Value != "" {
+		if err := h.service.Revoke(r.Context(), cookie.Value); err != nil {
+			httpx.WriteProblem(w, r, http.StatusInternalServerError, "error_interno",
+				"no fue posible revocar la sesion")
+			return
+		}
+	}
 	h.setSession(w, "", -1)
-	httpx.WriteJSON(w, r, http.StatusOK, map[string]string{"status": "sesion cerrada"})
+	httpx.WriteJSON(w, r, http.StatusOK, map[string]string{"status": "sesion cerrada y revocada"})
 }
 
 func (h *Handler) me(w http.ResponseWriter, r *http.Request) {

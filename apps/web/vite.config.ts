@@ -43,6 +43,9 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
+          // Monaco auto-alojado pesa ~3-5 MB: se precachea igualmente para
+          // que el editor funcione sin red.
+          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
           cleanupOutdatedCaches: true,
           // El app shell se sirve desde cache; los datos NO se cachean aqui.
@@ -55,7 +58,12 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     resolve: {
-      alias: { '@': path.resolve(import.meta.dirname, './src') },
+      alias: {
+        '@': path.resolve(import.meta.dirname, './src'),
+        // Monaco declara un dompurify vulnerable; se fuerza la version
+        // corregida instalada como dependencia directa (misma API).
+        dompurify: path.resolve(import.meta.dirname, 'node_modules/dompurify'),
+      },
     },
     server: {
       port: 5173,

@@ -320,6 +320,36 @@ metrológica (con salvedades). **NO validado metrológicamente, NO autorizado
 para producción** — requieren aprobación expresa de Metrocal
 (`PILOT_READINESS.md`).
 
+## Fase 4 — Estabilización y preparación de demostración · **COMPLETADA (demostrable; aprobación de Metrocal pendiente)**
+
+Ejecutada el 23 de diciembre de 2026.
+
+- **Seguridad**: revocación efectiva de sesiones (tabla + verificación en
+  Identify + prueba de regresión); Monaco **auto-alojado** (eliminada la
+  dependencia del CDN en tiempo de ejecución; −9 MB al excluir servicios
+  TS/JSON/CSS) con DOMPurify 3.5.2 forzado por alias de Vite; vitest/katex
+  actualizados; cadena de auditoría **canónica y verificable** por endpoint;
+  el humo ya no inserta eventos. `SECURITY_REMEDIATION.md`.
+- **Certificados**: campos administrativos reales (cliente, dirección, número
+  provisional, detalles del instrumento) desde la sesión de calibración;
+  tarjeta de identificación en la captura; paginación (break-inside) en los
+  documentos.
+- **Demostración**: sembrador idempotente (`demo-seed.py`, contraseña por
+  entorno), recorrido de 16 pasos verificado en navegador real
+  (`demo-journey.spec.ts`, 43 s) y `DEMO_GUIDE.md`.
+- **UX**: portada rehecha como panel por rol (la anterior aún decía «fase 0»);
+  revisión por capturas del resto de pantallas.
+- **Verificación total**: lint/test/contratos/humo en verde; Playwright
+  18/18; regresión matemática contra Excel 0 diferencias; respaldo y
+  restauración verificados; reinicio de servicios sin pérdida.
+- Las 4 discrepancias del libro, con impacto cuantificado y casos
+  reproducibles, empaquetadas para decisión en `METROLOGICAL_REVIEW_GUIDE.md`.
+
+**Pendiente antes de producción**: aprobación metrológica de Metrocal (4
+discrepancias + criterios de aceptación), pruebas en dispositivos físicos,
+toolchain Go 1.26, glob/minimatch de herramientas, anclaje externo de la
+cadena de auditoría.
+
 ## Fase 4 — Backend empresarial y persistencia · **BASE IMPLEMENTADA**
 
 Pendiente: módulos de identidad, clientes, instrumentos, patrones, órdenes de

@@ -38,6 +38,13 @@ type RenderedBlock struct {
 	Points []PointRow
 }
 
+func textOrDash(value string) string {
+	if strings.TrimSpace(value) == "" {
+		return "—"
+	}
+	return value
+}
+
 // resolutionDecimals reproduce la regla `decim` del original (kU(E)!G4):
 // numero de decimales de la resolucion d del instrumento tal como se
 // escribe en decimal. Es una regla de PRESENTACION, nunca de calculo.
@@ -159,10 +166,23 @@ func BuildProfile(
 			// Datos administrativos de la calibracion: proceden de la sesion
 			// capturada, jamas se inventan. Sin sesion, el bloque lo dice.
 			if session != nil {
+				number := session.CertificateNumber
+				if number == "" {
+					// Numeracion provisional: identificador de la ejecucion.
+					// La numeracion oficial la asignara Metrocal.
+					number = "PROVISIONAL-" + run.ID[:8]
+				}
 				rendered.Rows = []Row{
+					{Variable: "Nº de certificado (provisional)", Value: number, State: "borrador"},
+					{Variable: "Cliente", Value: textOrDash(session.ClientName), State: "capturado"},
+					{Variable: "Dirección", Value: textOrDash(session.ClientAddress), State: "capturado"},
 					{Variable: "Referencia", Value: session.Reference, State: "capturado"},
 					{Variable: "Instrumento", Value: session.InstrumentCode, State: "capturado"},
 					{Variable: "Técnico", Value: session.Technician, State: "capturado"},
+				}
+				for key, value := range session.Details {
+					rendered.Rows = append(rendered.Rows,
+						Row{Variable: key, Value: value, State: "capturado"})
 				}
 			} else {
 				rendered.Text = "Ejecución de laboratorio sin sesión de calibración asociada."
@@ -215,6 +235,10 @@ var profileTemplate = template.Must(template.New("certificate-profile").Parse(`<
   h2 { font-size: 11pt; margin: 18px 0 6px; border-bottom: 1px solid #cbd5e1; padding-bottom: 3px; }
   .meta { color: #475569; font-size: 9.5pt; }
   table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  /* Paginacion: no cortar filas ni notas entre paginas; repetir encabezados. */
+  tr, .note { break-inside: avoid; }
+  thead { display: table-header-group; }
+  h2 { break-after: avoid; }
   th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #e2e8f0; font-size: 10pt; }
   th { color: #475569; font-weight: 600; font-size: 9pt; text-transform: uppercase; }
   td.value { font-variant-numeric: tabular-nums; font-family: ui-monospace, monospace; }

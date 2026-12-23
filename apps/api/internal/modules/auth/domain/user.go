@@ -57,6 +57,12 @@ type Repository interface {
 	List(ctx context.Context) ([]User, error)
 }
 
+// SessionRevoker registra fichas revocadas hasta su expiracion natural.
+type SessionRevoker interface {
+	Revoke(ctx context.Context, tokenHash []byte, expiresAt time.Time) error
+	IsRevoked(ctx context.Context, tokenHash []byte) (bool, error)
+}
+
 // Authorize decide si un rol puede ejecutar `method` sobre `path`.
 //
 // La politica es deliberadamente simple y explicita:

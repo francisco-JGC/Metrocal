@@ -98,6 +98,57 @@ func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventPara
 	return i, err
 }
 
+const listAllAuditEvents = `-- name: ListAllAuditEvents :many
+SELECT id, actor_label, action, resource_type, resource_id,
+       coalesce(correlation_id, '') AS correlation_id, payload,
+       previous_hash, entry_hash
+FROM metrocal.audit_event
+ORDER BY id
+`
+
+type ListAllAuditEventsRow struct {
+	ID            int64
+	ActorLabel    string
+	Action        string
+	ResourceType  string
+	ResourceID    string
+	CorrelationID string
+	Payload       []byte
+	PreviousHash  []byte
+	EntryHash     []byte
+}
+
+// Recorrido completo para verificar el encadenamiento por hash.
+func (q *Queries) ListAllAuditEvents(ctx context.Context) ([]ListAllAuditEventsRow, error) {
+	rows, err := q.db.Query(ctx, listAllAuditEvents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAllAuditEventsRow{}
+	for rows.Next() {
+		var i ListAllAuditEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ActorLabel,
+			&i.Action,
+			&i.ResourceType,
+			&i.ResourceID,
+			&i.CorrelationID,
+			&i.Payload,
+			&i.PreviousHash,
+			&i.EntryHash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAuditEventsByResource = `-- name: ListAuditEventsByResource :many
 SELECT
     id,

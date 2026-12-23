@@ -1,3 +1,4 @@
+import '@/lib/monaco';
 import Editor, { type Monaco } from '@monaco-editor/react';
 import type { editor, languages, Position } from 'monaco-editor';
 import { useQuery } from '@tanstack/react-query';

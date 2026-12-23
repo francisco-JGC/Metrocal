@@ -7,15 +7,20 @@ import (
 
 // Session es una sesión de captura de calibración.
 type Session struct {
-	ID             string                 `json:"id"`
-	VersionID      string                 `json:"version_id"`
-	Reference      string                 `json:"reference"`
-	InstrumentCode string                 `json:"instrument_code"`
-	Technician     string                 `json:"technician"`
-	Status         string                 `json:"status"`
-	Inputs         map[string]EngineValue `json:"inputs"`
-	CreatedAt      time.Time              `json:"created_at"`
-	UpdatedAt      time.Time              `json:"updated_at"`
+	ID             string `json:"id"`
+	VersionID      string `json:"version_id"`
+	Reference      string `json:"reference"`
+	InstrumentCode string `json:"instrument_code"`
+	Technician     string `json:"technician"`
+	// Datos administrativos del certificado: capturados, nunca inventados.
+	ClientName        string                 `json:"client_name"`
+	ClientAddress     string                 `json:"client_address"`
+	CertificateNumber string                 `json:"certificate_number"`
+	Details           map[string]string      `json:"details"`
+	Status            string                 `json:"status"`
+	Inputs            map[string]EngineValue `json:"inputs"`
+	CreatedAt         time.Time              `json:"created_at"`
+	UpdatedAt         time.Time              `json:"updated_at"`
 }
 
 // RunKind distingue una calibración de una prueba de laboratorio.

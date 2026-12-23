@@ -25,17 +25,22 @@ func encode(value any, fallback string) ([]byte, error) {
 
 func toSession(row db.MetrocalCalibrationSession) domain.Session {
 	session := domain.Session{
-		ID:             uuidString(row.ID),
-		VersionID:      uuidString(row.VersionID),
-		Reference:      row.Reference,
-		InstrumentCode: row.InstrumentCode,
-		Technician:     row.Technician,
-		Status:         row.Status,
-		Inputs:         map[string]domain.EngineValue{},
-		CreatedAt:      timestamp(row.CreatedAt),
-		UpdatedAt:      timestamp(row.UpdatedAt),
+		ID:                uuidString(row.ID),
+		VersionID:         uuidString(row.VersionID),
+		Reference:         row.Reference,
+		InstrumentCode:    row.InstrumentCode,
+		Technician:        row.Technician,
+		Status:            row.Status,
+		Inputs:            map[string]domain.EngineValue{},
+		ClientName:        row.ClientName,
+		ClientAddress:     row.ClientAddress,
+		CertificateNumber: row.CertificateNumber,
+		Details:           map[string]string{},
+		CreatedAt:         timestamp(row.CreatedAt),
+		UpdatedAt:         timestamp(row.UpdatedAt),
 	}
 	_ = json.Unmarshal(row.Inputs, &session.Inputs)
+	_ = json.Unmarshal(row.Details, &session.Details)
 	return session
 }
 
@@ -74,12 +79,20 @@ func (r *Repository) CreateSession(ctx context.Context, session domain.Session) 
 	if err != nil {
 		return domain.Session{}, err
 	}
+	details, err := encode(session.Details, "{}")
+	if err != nil {
+		return domain.Session{}, err
+	}
 	row, err := r.q(ctx).CreateSession(ctx, db.CreateSessionParams{
-		VersionID:      versionID,
-		Reference:      session.Reference,
-		InstrumentCode: session.InstrumentCode,
-		Technician:     session.Technician,
-		Inputs:         inputs,
+		VersionID:         versionID,
+		Reference:         session.Reference,
+		InstrumentCode:    session.InstrumentCode,
+		Technician:        session.Technician,
+		Inputs:            inputs,
+		ClientName:        session.ClientName,
+		ClientAddress:     session.ClientAddress,
+		CertificateNumber: session.CertificateNumber,
+		Details:           details,
 	})
 	if err != nil {
 		return domain.Session{}, translate(err)

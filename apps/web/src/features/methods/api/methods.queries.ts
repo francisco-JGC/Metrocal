@@ -240,7 +240,7 @@ export function useValidateVersion(versionId: string) {
 export function useLaboratoryRun() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { version_id: string; inputs: Record<string, unknown> }) =>
+    mutationFn: (payload: { version_id: string; session_id?: string; inputs: Record<string, unknown> }) =>
       apiRequest<Run>('/v1/runs/laboratory', { method: 'POST', body: payload }),
     onSuccess: (run) => {
       void queryClient.invalidateQueries({ queryKey: ['versions', run.version_id, 'runs'] });

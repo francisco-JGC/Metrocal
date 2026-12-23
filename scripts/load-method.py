@@ -117,10 +117,19 @@ def login() -> None:
         method="POST",
         headers={"Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(request) as response:
-        for header, value in response.headers.items():
-            if header.lower() == "set-cookie" and "metrocal_session=" in value:
-                SESSION["cookie"] = value.split(";", 1)[0]
+    # El login tiene limite de tasa deliberado: espera creciente.
+    for attempt in range(8):
+        try:
+            with urllib.request.urlopen(request) as response:
+                for header, value in response.headers.items():
+                    if header.lower() == "set-cookie" and "metrocal_session=" in value:
+                        SESSION["cookie"] = value.split(";", 1)[0]
+            break
+        except urllib.error.HTTPError as error:
+            if error.code in (429, 503):
+                time.sleep(4.0 * (attempt + 1))
+                continue
+            raise
     if "cookie" not in SESSION:
         print("ERROR: el login no devolvio cookie de sesion", file=sys.stderr)
         raise SystemExit(1)

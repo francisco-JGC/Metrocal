@@ -7,24 +7,44 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"context"
+
 	"github.com/metrocal/platform/apps/api/internal/modules/auditlog/app"
+	"github.com/metrocal/platform/apps/api/internal/platform/audit"
 	"github.com/metrocal/platform/apps/api/internal/platform/httpx"
 )
 
+// Verifier comprueba la integridad de la cadena de la bitacora.
+type Verifier interface {
+	Verify(ctx context.Context) (audit.VerificationReport, error)
+}
+
 // Handler atiende las rutas de la bitacora.
 type Handler struct {
-	service *app.Service
+	service  *app.Service
+	verifier Verifier
 }
 
 // NewHandler construye el adaptador HTTP.
-func NewHandler(service *app.Service) *Handler {
-	return &Handler{service: service}
+func NewHandler(service *app.Service, verifier Verifier) *Handler {
+	return &Handler{service: service, verifier: verifier}
 }
 
 // Routes registra las rutas bajo `/v1/audit`. Son de solo lectura: cualquier
-// rol autenticado (el auditor incluido) puede consultarlas.
+// rol autenticado (el auditor incluido) puede consultarlas y verificarlas.
 func (h *Handler) Routes(r chi.Router) {
 	r.Get("/v1/audit", h.list)
+	r.Get("/v1/audit/verify", h.verify)
+}
+
+func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {
+	report, err := h.verifier.Verify(r.Context())
+	if err != nil {
+		httpx.WriteProblem(w, r, http.StatusInternalServerError, "error_interno",
+			"no fue posible verificar la cadena")
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, report)
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {

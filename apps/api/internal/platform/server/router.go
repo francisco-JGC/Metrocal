@@ -64,18 +64,20 @@ func NewRouter(deps Dependencies) http.Handler {
 	healthhttp.NewHandler(healthService).Routes(r)
 
 	// Autenticacion y autorizacion por roles.
-	authService := authapp.NewService(authpg.NewRepository(deps.Pool), deps.Config.Session.SigningKey)
+	authRepository := authpg.NewRepository(deps.Pool)
+	authService := authapp.NewService(authRepository, authRepository, deps.Config.Session.SigningKey)
 	authHandler := authhttp.NewHandler(authService, deps.Config.Session.CookieSecure)
 	authHandler.Routes(r)
 
 	// Configuración y ejecución de métodos de calibración, protegidas por
 	// sesion y rol: lectura para todos los roles, escritura segun politica.
 	repository := methodspg.NewRepository(deps.Pool)
+	auditRecorder := audit.NewRecorder(deps.Pool)
 	methodsService := methodsapp.NewService(
 		repository,
 		repository,
 		methodsengine.NewAdapter(deps.Engine),
-		methodsaudit.NewAuditor(audit.NewRecorder(deps.Pool)),
+		methodsaudit.NewAuditor(auditRecorder),
 		repository,
 		methodspdf.NewRenderer(pdf.NewClient(deps.Config.PDF.BaseURL, deps.Config.PDF.Token)),
 	)
@@ -83,7 +85,7 @@ func NewRouter(deps Dependencies) http.Handler {
 		r.Use(authHandler.Middleware)
 		methodshttp.NewHandler(methodsService).Routes(r)
 		// Bitacora de auditoria: lectura para cualquier rol autenticado.
-		auditloghttp.NewHandler(auditlogapp.NewService(auditlogpg.NewReader(deps.Pool))).Routes(r)
+		auditloghttp.NewHandler(auditlogapp.NewService(auditlogpg.NewReader(deps.Pool)), auditRecorder).Routes(r)
 	})
 
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {

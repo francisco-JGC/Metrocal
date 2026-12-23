@@ -60,6 +60,14 @@
       "rules": {
         "jsx-a11y/label-has-associated-control": "off"
       }
+    },
+    {
+      "files": [
+        "src/lib/monaco.ts"
+      ],
+      "rules": {
+        "import/default": "off"
+      }
     }
   ]
 }

@@ -126,17 +126,25 @@ func (q *Queries) CreateRun(ctx context.Context, arg CreateRunParams) (MetrocalC
 
 const createSession = `-- name: CreateSession :one
 INSERT INTO metrocal.calibration_session (
-    version_id, reference, instrument_code, technician, inputs
-) VALUES ($1, $2, $3, $4, $5)
-RETURNING id, version_id, reference, instrument_code, technician, status, inputs, created_at, updated_at
+    version_id, reference, instrument_code, technician, inputs,
+    client_name, client_address, certificate_number, details
+) VALUES (
+    $1, $2, $3, $4, $5,
+    $6, $7, $8, $9
+)
+RETURNING id, version_id, reference, instrument_code, technician, status, inputs, created_at, updated_at, client_name, client_address, certificate_number, details
 `
 
 type CreateSessionParams struct {
-	VersionID      pgtype.UUID
-	Reference      string
-	InstrumentCode string
-	Technician     string
-	Inputs         []byte
+	VersionID         pgtype.UUID
+	Reference         string
+	InstrumentCode    string
+	Technician        string
+	Inputs            []byte
+	ClientName        string
+	ClientAddress     string
+	CertificateNumber string
+	Details           []byte
 }
 
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (MetrocalCalibrationSession, error) {
@@ -146,6 +154,10 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (M
 		arg.InstrumentCode,
 		arg.Technician,
 		arg.Inputs,
+		arg.ClientName,
+		arg.ClientAddress,
+		arg.CertificateNumber,
+		arg.Details,
 	)
 	var i MetrocalCalibrationSession
 	err := row.Scan(
@@ -158,6 +170,10 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (M
 		&i.Inputs,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ClientName,
+		&i.ClientAddress,
+		&i.CertificateNumber,
+		&i.Details,
 	)
 	return i, err
 }
@@ -242,7 +258,7 @@ func (q *Queries) GetRun(ctx context.Context, id pgtype.UUID) (MetrocalCalculati
 }
 
 const getSession = `-- name: GetSession :one
-SELECT id, version_id, reference, instrument_code, technician, status, inputs, created_at, updated_at FROM metrocal.calibration_session WHERE id = $1
+SELECT id, version_id, reference, instrument_code, technician, status, inputs, created_at, updated_at, client_name, client_address, certificate_number, details FROM metrocal.calibration_session WHERE id = $1
 `
 
 func (q *Queries) GetSession(ctx context.Context, id pgtype.UUID) (MetrocalCalibrationSession, error) {
@@ -258,6 +274,10 @@ func (q *Queries) GetSession(ctx context.Context, id pgtype.UUID) (MetrocalCalib
 		&i.Inputs,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ClientName,
+		&i.ClientAddress,
+		&i.CertificateNumber,
+		&i.Details,
 	)
 	return i, err
 }
@@ -393,7 +413,7 @@ func (q *Queries) ListRunsByVersion(ctx context.Context, arg ListRunsByVersionPa
 }
 
 const listSessions = `-- name: ListSessions :many
-SELECT id, version_id, reference, instrument_code, technician, status, inputs, created_at, updated_at FROM metrocal.calibration_session
+SELECT id, version_id, reference, instrument_code, technician, status, inputs, created_at, updated_at, client_name, client_address, certificate_number, details FROM metrocal.calibration_session
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $1
 `
@@ -422,6 +442,10 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]M
 			&i.Inputs,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ClientName,
+			&i.ClientAddress,
+			&i.CertificateNumber,
+			&i.Details,
 		); err != nil {
 			return nil, err
 		}
@@ -437,7 +461,7 @@ const updateSessionInputs = `-- name: UpdateSessionInputs :one
 UPDATE metrocal.calibration_session
 SET inputs = $1, status = $2
 WHERE id = $3
-RETURNING id, version_id, reference, instrument_code, technician, status, inputs, created_at, updated_at
+RETURNING id, version_id, reference, instrument_code, technician, status, inputs, created_at, updated_at, client_name, client_address, certificate_number, details
 `
 
 type UpdateSessionInputsParams struct {
@@ -459,6 +483,10 @@ func (q *Queries) UpdateSessionInputs(ctx context.Context, arg UpdateSessionInpu
 		&i.Inputs,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ClientName,
+		&i.ClientAddress,
+		&i.CertificateNumber,
+		&i.Details,
 	)
 	return i, err
 }

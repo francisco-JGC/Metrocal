@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { definitionQuery, useLaboratoryRun } from '@/features/methods/api/methods.queries';
+import { apiRequest } from '@/lib/api-client';
 import type { Block, Definition, EngineValue, Variable } from '@/features/methods/api/types';
 
 /** Fila de captura de un bloque: valor textual por columna. */
@@ -10,9 +11,11 @@ export type BlockRow = Record<string, string>;
 interface CaptureState {
   scalars: Record<string, string>;
   rows: Record<string, BlockRow[]>;
+  /** Identificación administrativa: viaja a la sesión y al certificado. */
+  admin: Record<string, string>;
 }
 
-const EMPTY_STATE: CaptureState = { scalars: {}, rows: {} };
+const EMPTY_STATE: CaptureState = { scalars: {}, rows: {}, admin: {} };
 
 function storageKey(versionId: string): string {
   return `metrocal.captura.${versionId}`;
@@ -132,9 +135,43 @@ export function useDefinitionCapture(versionId: string) {
     return inputs;
   }, [scalarInputs, blocks, state]);
 
-  const execute = useCallback(() => {
-    execution.mutate({ version_id: versionId, inputs: buildInputs() });
-  }, [execution, versionId, buildInputs]);
+  const setAdmin = useCallback((key: string, value: string) => {
+    setState((prev) => ({ ...prev, admin: { ...prev.admin, [key]: value } }));
+  }, []);
+
+  /**
+   * Procesa la calibración. Con identificación administrativa rellena se crea
+   * una sesión real (referencia, cliente, número provisional…) y se ejecuta
+   * sobre ella: el certificado imprimirá esos datos. Sin identificación, es
+   * una ejecución de laboratorio.
+   */
+  const execute = useCallback(async () => {
+    const admin = state.admin ?? {};
+    const inputs = buildInputs();
+    if ((admin['reference'] ?? '').trim() !== '') {
+      const session = await apiRequest<{ id: string }>('/v1/sessions', {
+        method: 'POST',
+        body: {
+          version_id: versionId,
+          reference: admin['reference'] ?? '',
+          instrument_code: admin['instrument_code'] ?? '',
+          technician: admin['technician'] ?? '',
+          client_name: admin['client_name'] ?? '',
+          client_address: admin['client_address'] ?? '',
+          certificate_number: admin['certificate_number'] ?? '',
+          details: {},
+          inputs: {},
+        },
+      });
+      await apiRequest(`/v1/sessions/${session.id}/inputs`, {
+        method: 'PUT',
+        body: { inputs },
+      });
+      execution.mutate({ version_id: versionId, inputs, session_id: session.id });
+      return;
+    }
+    execution.mutate({ version_id: versionId, inputs });
+  }, [execution, versionId, buildInputs, state.admin]);
 
   const clearDraft = useCallback(() => {
     setState(EMPTY_STATE);
@@ -151,6 +188,7 @@ export function useDefinitionCapture(versionId: string) {
     blocks,
     state,
     setScalar,
+    setAdmin,
     setCell,
     addRow,
     removeRow,

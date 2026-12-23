@@ -191,15 +191,19 @@ type MetrocalCalibrationMethod struct {
 }
 
 type MetrocalCalibrationSession struct {
-	ID             pgtype.UUID
-	VersionID      pgtype.UUID
-	Reference      string
-	InstrumentCode string
-	Technician     string
-	Status         string
-	Inputs         []byte
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
+	ID                pgtype.UUID
+	VersionID         pgtype.UUID
+	Reference         string
+	InstrumentCode    string
+	Technician        string
+	Status            string
+	Inputs            []byte
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+	ClientName        string
+	ClientAddress     string
+	CertificateNumber string
+	Details           []byte
 }
 
 type MetrocalCertificateDraft struct {
@@ -307,6 +311,12 @@ type MetrocalReferenceTable struct {
 	Provenance   *string
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
+}
+
+type MetrocalRevokedSession struct {
+	TokenHash []byte
+	RevokedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
 }
 
 type MetrocalUserAccount struct {
