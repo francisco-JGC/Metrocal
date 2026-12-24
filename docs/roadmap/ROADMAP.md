@@ -650,6 +650,10 @@ Ejecutada el 24 de diciembre de 2026 (cierre del rediseño del panel).
   conversión»; «¿Equipo acreditado?» afecta la nota del pie, no la hoja.
   Se eliminaron los selectores de formato del asistente y de Certificados;
   ambas pantallas muestran el formato derivado y su porqué.
+- **Nota de acreditación en el pie del PDF**, con el texto literal de la
+  referencia (`footer.hbs`), impresa solo cuando la captura marcó «¿Equipo
+  acreditado?» — igual que `creditable` en producción. Cubierta por prueba
+  unitaria (`profile_test.go`) y verificada en un PDF real.
 
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 
