@@ -20,6 +20,7 @@ type Querier interface {
 	CreateClient(ctx context.Context, arg CreateClientParams) (MetrocalClient, error)
 	CreateFormField(ctx context.Context, arg CreateFormFieldParams) (MetrocalFormField, error)
 	CreateMethod(ctx context.Context, arg CreateMethodParams) (MetrocalCalibrationMethod, error)
+	CreatePattern(ctx context.Context, arg CreatePatternParams) (MetrocalMethodPattern, error)
 	CreateRun(ctx context.Context, arg CreateRunParams) (MetrocalCalculationRun, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (MetrocalCalibrationSession, error)
 	CreateSubprocessTemplate(ctx context.Context, arg CreateSubprocessTemplateParams) (MetrocalSubprocessTemplate, error)
@@ -38,6 +39,7 @@ type Querier interface {
 	GetLastAuditHash(ctx context.Context) ([]byte, error)
 	GetMethod(ctx context.Context, id pgtype.UUID) (MetrocalCalibrationMethod, error)
 	GetMethodByCode(ctx context.Context, code string) (MetrocalCalibrationMethod, error)
+	GetPattern(ctx context.Context, id pgtype.UUID) (MetrocalMethodPattern, error)
 	GetRun(ctx context.Context, id pgtype.UUID) (MetrocalCalculationRun, error)
 	GetSession(ctx context.Context, id pgtype.UUID) (MetrocalCalibrationSession, error)
 	GetSubprocessTemplate(ctx context.Context, id pgtype.UUID) (MetrocalSubprocessTemplate, error)
@@ -60,6 +62,9 @@ type Querier interface {
 	ListFormFieldsByVersion(ctx context.Context, versionID pgtype.UUID) ([]MetrocalFormField, error)
 	ListFormSections(ctx context.Context, versionID pgtype.UUID) ([]MetrocalFormSection, error)
 	ListMethods(ctx context.Context) ([]MetrocalCalibrationMethod, error)
+	// Un metodo ve su catalogo propio mas el compartido ('all'), igual que el
+	// sistema de referencia (los termohigrometros sirven a varios metodos).
+	ListPatternsByMethod(ctx context.Context, methodCode string) ([]MetrocalMethodPattern, error)
 	// Ultimos eventos de toda la plataforma, para el panel de auditoria.
 	ListRecentAuditEvents(ctx context.Context, arg ListRecentAuditEventsParams) ([]MetrocalAuditEvent, error)
 	ListReferenceTables(ctx context.Context, versionID pgtype.UUID) ([]MetrocalReferenceTable, error)
@@ -75,7 +80,9 @@ type Querier interface {
 	ReviewSession(ctx context.Context, arg ReviewSessionParams) (MetrocalCalibrationSession, error)
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) error
 	SetClientStatus(ctx context.Context, arg SetClientStatusParams) (MetrocalClient, error)
+	SetPatternStatus(ctx context.Context, arg SetPatternStatusParams) (MetrocalMethodPattern, error)
 	UpdateClient(ctx context.Context, arg UpdateClientParams) (MetrocalClient, error)
+	UpdatePattern(ctx context.Context, arg UpdatePatternParams) (MetrocalMethodPattern, error)
 	UpdateSessionInputs(ctx context.Context, arg UpdateSessionInputsParams) (MetrocalCalibrationSession, error)
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) (MetrocalUserAccount, error)
 	UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) (MetrocalUserAccount, error)

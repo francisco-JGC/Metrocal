@@ -30,6 +30,9 @@ import (
 	methodspdf "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/pdfadapter"
 	methodspg "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/postgresadapter"
 	methodsapp "github.com/metrocal/platform/apps/api/internal/modules/methods/app"
+	patternshttp "github.com/metrocal/platform/apps/api/internal/modules/patterns/adapter/httpadapter"
+	patternspg "github.com/metrocal/platform/apps/api/internal/modules/patterns/adapter/postgresadapter"
+	patternsapp "github.com/metrocal/platform/apps/api/internal/modules/patterns/app"
 	"github.com/metrocal/platform/apps/api/internal/platform/audit"
 	"github.com/metrocal/platform/apps/api/internal/platform/config"
 	"github.com/metrocal/platform/apps/api/internal/platform/engine"
@@ -92,9 +95,14 @@ func NewRouter(deps Dependencies) http.Handler {
 	clientsService := clientsapp.NewService(
 		clientsRepository, authaudit.NewAuditor(accountRecorder), clientsRepository,
 	)
+	patternsRepository := patternspg.NewRepository(deps.Pool)
+	patternsService := patternsapp.NewService(
+		patternsRepository, authaudit.NewAuditor(accountRecorder), patternsRepository,
+	)
 	r.Group(func(r chi.Router) {
 		r.Use(authHandler.Middleware)
 		clientshttp.NewHandler(clientsService).Routes(r)
+		patternshttp.NewHandler(patternsService).Routes(r)
 		methodshttp.NewHandler(methodsService).Routes(r)
 		// Bitacora de auditoria: lectura para cualquier rol autenticado.
 		auditloghttp.NewHandler(auditlogapp.NewService(auditlogpg.NewReader(deps.Pool)), auditRecorder).Routes(r)

@@ -57,12 +57,11 @@ test('recorrido completo de demostración', async ({ page }) => {
   await page.getByLabel('linealidad fila 1 sin_carga').fill('0');
   await page.getByLabel('linealidad fila 2 indicacion').fill('200.01');
   await page.getByLabel('linealidad fila 2 sin_carga').fill('0');
-  await page.getByText(/^Composición del punto 1\s/).click();
-  await page.getByRole('button', { name: 'Añadir fila' }).first().click();
-  await page.getByLabel('comp_punto_1 fila 1 codigo').fill('NI-MCPM-JM-02 (200g)');
-  await page.getByText('Patrones en uso (para el empuje del aire)').click();
-  await page.getByRole('button', { name: 'Añadir fila' }).last().click();
-  await page.getByLabel('empuje fila 1 codigo').fill('NI-MCPM-JM-02 (200g)');
+  // Composición desde el catálogo de patrones; «patrones en uso» se deriva.
+  await page.getByLabel('composición punto 1 masa 1').selectOption('NI-MCPM-JM-03 (200g ZZ18M)');
+  await expect(page.getByLabel('composición punto 1 masa 1')).toHaveValue(
+    'NI-MCPM-JM-03 (200g ZZ18M)',
+  );
 
   // Lecturas finales de ambiente: se desbloquean al terminar las mediciones.
   await stage('2. Condiciones ambientales').click();

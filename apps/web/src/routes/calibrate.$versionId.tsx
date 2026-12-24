@@ -17,6 +17,8 @@ import { PointResults } from '@/features/calibration/components/point-results';
 import { useDefinitionCapture } from '@/features/calibration/hooks/use-definition-capture';
 import { DynamicForm } from '@/features/forms/components/dynamic-form';
 import { useSession } from '@/features/auth/hooks/use-session';
+import { LinearityPoints } from '@/features/calibration/components/linearity-points';
+import { patternsQuery } from '@/features/patterns/api/patterns.queries';
 import {
   certificateProfileFor,
   certificateProfileReason,
@@ -116,12 +118,6 @@ function stageOfBlock(name: string): StageKey {
   return 'linealidad';
 }
 
-/** Orden dentro de «Puntos de calibración»: linealidad, puntos 1-10, empuje. */
-function blockOrder(name: string): number {
-  if (name === 'linealidad') return 0;
-  if (name.startsWith('comp_punto_')) return 1 + Number(name.replace('comp_punto_', ''));
-  return 99;
-}
 
 const STAGE_HELP: Record<StageKey, string> = {
   identificacion:
@@ -232,10 +228,10 @@ function CalibratePage() {
   const stageBlocks = capture.blocks.filter(({ block }) => stageOfBlock(block.name) === stage);
   // En «Puntos de calibración» la linealidad va primero, después la
   // composición de cada punto y al final los patrones en uso (empuje).
-  const blocksInStage =
-    stage === 'linealidad'
-      ? [...stageBlocks].sort((a, b) => blockOrder(a.block.name) - blockOrder(b.block.name))
-      : stageBlocks;
+  // En «Puntos de calibración» el render es un componente dedicado (fila =
+  // punto + composición + lecturas, como la toma de datos real); el resto de
+  // etapas conserva la tabla genérica por bloque.
+  const blocksInStage = stage === 'linealidad' ? [] : stageBlocks;
   const scalarsInStage = scalarsByStage.get(stage) ?? [];
 
   // Catálogo de clientes: elegir la empresa autocompleta la dirección.
@@ -245,6 +241,11 @@ function CalibratePage() {
     const match = clients.find((client) => client.company_name === name && client.active);
     if (match && match.address) capture.setAdmin('client_address', match.address);
   };
+
+  // Catálogo de patrones del método (masas y termohigrómetros, con estado).
+  const patternCatalog = useQuery(patternsQuery(definition.method.code)).data?.items ?? [];
+  const massPatterns = patternCatalog.filter((item) => item.equipment === 'Masa Patrón');
+  const thermoPatterns = patternCatalog.filter((item) => item.equipment.startsWith('Termo'));
 
   // Catálogo de dispositivos del método (tabla tbl_dispositivos, si existe).
   const deviceCatalog = useMemo(() => {
@@ -292,6 +293,39 @@ function CalibratePage() {
       .map((row) => (typeof row[0] === 'string' ? row[0] : ''))
       .filter((code) => code !== '');
   }, [definition.reference_tables]);
+
+  // «Patrones en uso» (empuje) se deriva de las composiciones: códigos
+  // distintos en orden de primera aparición. Nadie lo teclea a mano — así se
+  // evita el defecto del libro (la lista DISTINCT que pierde códigos).
+  const derivedPatternCodes = useMemo(() => {
+    const codes: string[] = [];
+    for (let point = 1; point <= 10; point += 1) {
+      for (const row of capture.state.rows[`comp_punto_${point}`] ?? []) {
+        const code = row['codigo'] ?? '';
+        if (code.trim() !== '' && !codes.includes(code)) codes.push(code);
+      }
+    }
+    return codes;
+  }, [capture.state.rows]);
+  const replaceBlockRows = capture.replaceBlockRows;
+  useEffect(() => {
+    if (!session.canOperate) return;
+    const current = (capture.state.rows['empuje'] ?? [])
+      .map((row) => row['codigo'] ?? '')
+      .filter((code) => code.trim() !== '');
+    if (JSON.stringify(current) !== JSON.stringify(derivedPatternCodes)) {
+      replaceBlockRows('empuje', derivedPatternCodes.map((code) => ({ codigo: code })));
+    }
+  }, [derivedPatternCodes, capture.state.rows, replaceBlockRows, session.canOperate]);
+
+  // El punto cero viene fijo de la plantilla del método: 0.0 / 0.0.
+  const setCell = capture.setCell;
+  useEffect(() => {
+    if (!session.canOperate || stage !== 'linealidad') return;
+    const zero = capture.state.rows['linealidad']?.[0] ?? {};
+    if ((zero['indicacion'] ?? '') === '') setCell('linealidad', 0, 'indicacion', '0');
+    if ((zero['sin_carga'] ?? '') === '') setCell('linealidad', 0, 'sin_carga', '0');
+  }, [stage, capture.state.rows, setCell, session.canOperate]);
 
   // El formato del certificado se deriva de la unidad capturada (mapa del
   // sistema en producción); nadie lo elige a mano.
@@ -539,12 +573,50 @@ function CalibratePage() {
                         </option>
                       ))}
                     </select>
+                  ) : variable.key === 'c_general_i4' ? (
+                    // Equipo utilizado: el termohigrómetro sale del catálogo
+                    // de patrones; los inhabilitados se ven pero no se eligen.
+                    <select
+                      id="in-c_general_i4"
+                      className="border-input bg-background h-10 w-full rounded-md border px-3 text-sm"
+                      value={capture.state.scalars['c_general_i4'] ?? ''}
+                      onChange={(event) => setScalar('c_general_i4', event.target.value)}
+                      disabled={!session.canOperate}
+                    >
+                      <option value="">— elija el equipo —</option>
+                      {(thermoPatterns.length > 0
+                        ? thermoPatterns.map((item) => ({
+                            key: item.id,
+                            value: item.code,
+                            label: `${item.code} — ${item.usage_type}`,
+                            off: !item.active,
+                          }))
+                        : ambientCodes.map((code) => ({
+                            key: code,
+                            value: code,
+                            label: code,
+                            off: false,
+                          }))
+                      ).map((option) => (
+                        <option key={option.key} value={option.value} disabled={option.off}>
+                          {option.label}
+                        </option>
+                      ))}
+                      {(capture.state.scalars['c_general_i4'] ?? '') !== '' &&
+                      !patternCatalog.some(
+                        (item) => item.code === capture.state.scalars['c_general_i4'],
+                      ) &&
+                      !ambientCodes.includes(capture.state.scalars['c_general_i4'] ?? '') ? (
+                        <option value={capture.state.scalars['c_general_i4']}>
+                          {capture.state.scalars['c_general_i4']} (histórico)
+                        </option>
+                      ) : null}
+                    </select>
                   ) : (
                   <Input
                     id={`in-${variable.key}`}
                     inputMode={variable.data_type === 'text' ? 'text' : 'decimal'}
                     value={capture.state.scalars[variable.key] ?? ''}
-                    list={variable.key === 'c_general_i4' ? 'codes-ambiente' : undefined}
                     onChange={(event) => setScalar(variable.key, event.target.value)}
                     disabled={
                       !session.canOperate ||
@@ -557,13 +629,6 @@ function CalibratePage() {
                       Se captura al terminar las mediciones (excentricidad, repetibilidad y
                       puntos).
                     </p>
-                  ) : null}
-                  {variable.key === 'c_general_i4' ? (
-                    <datalist id="codes-ambiente" aria-label="códigos del catálogo ambiental">
-                      {ambientCodes.map((code) => (
-                        <option key={code} value={code}>{code}</option>
-                      ))}
-                    </datalist>
                   ) : null}
                   {variable.description ? (
                     <p className="text-muted-foreground text-xs">
@@ -591,6 +656,57 @@ function CalibratePage() {
                     />
                   </div>
                 ))}
+              </div>
+            </div>
+          ) : null}
+
+          {stage === 'linealidad' ? (
+            <div className="space-y-3">
+              <LinearityPoints
+                rows={capture.state.rows['linealidad'] ?? []}
+                compositions={Array.from(
+                  { length: 10 },
+                  (_, index) => capture.state.rows[`comp_punto_${index + 1}`] ?? [],
+                )}
+                massPatterns={massPatterns}
+                knownCodes={new Set(massCodes)}
+                nominalOf={pointNominal}
+                onCell={(row, column, value) =>
+                  capture.setCell('linealidad', row, column, value)
+                }
+                onCompositionCode={(point, index, value) =>
+                  capture.setCell(`comp_punto_${point}`, index, 'codigo', value)
+                }
+                onAddComposition={(point) => capture.addRow(`comp_punto_${point}`)}
+                onRemoveComposition={(point, index) =>
+                  capture.removeRow(`comp_punto_${point}`, index)
+                }
+                onClearPoint={(point) => {
+                  capture.setCell('linealidad', point, 'indicacion', '');
+                  capture.setCell('linealidad', point, 'sin_carga', '');
+                  capture.replaceBlockRows(`comp_punto_${point}`, []);
+                }}
+                disabled={!session.canOperate}
+              />
+              <div className="border-border rounded-md border p-3">
+                <h3 className="text-sm font-semibold">
+                  Patrones en uso (para el empuje del aire)
+                </h3>
+                <p className="text-muted-foreground mb-1 text-xs">
+                  Se deriva de las composiciones: códigos distintos en orden de aparición.
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {derivedPatternCodes.map((code) => (
+                    <Badge key={code} variant="secondary">
+                      {code}
+                    </Badge>
+                  ))}
+                  {derivedPatternCodes.length === 0 ? (
+                    <span className="text-muted-foreground text-xs">
+                      Aún sin masas elegidas.
+                    </span>
+                  ) : null}
+                </div>
               </div>
             </div>
           ) : null}

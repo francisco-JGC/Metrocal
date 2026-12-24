@@ -129,6 +129,15 @@ export function useDefinitionCapture(versionId: string) {
     }));
   }, []);
 
+  /** Reemplaza todas las filas de un bloque (p. ej. la lista de patrones en
+   * uso, que se deriva de las composiciones y no se teclea a mano). */
+  const replaceBlockRows = useCallback(
+    (blockName: string, rows: Array<Record<string, string>>) => {
+      setState((prev) => ({ ...prev, rows: { ...prev.rows, [blockName]: rows } }));
+    },
+    [],
+  );
+
   const removeRow = useCallback((blockName: string, row: number) => {
     setState((prev) => ({
       ...prev,
@@ -323,6 +332,7 @@ export function useDefinitionCapture(versionId: string) {
     setCell,
     addRow,
     copyBlockRows,
+    replaceBlockRows,
     removeRow,
     execute,
     executing: execution.isPending,

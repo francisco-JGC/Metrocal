@@ -44,6 +44,7 @@ Resumen sin detalle técnico:
 | D-0006 | Tabla de referencia sin hoja determinable | **bloqueante** |
 | D-0007 | Búsquedas aproximadas sin acceso a los valores de la tabla | abierta |
 | D-0008 | 1 092 celdas que solo reflejan otra celda | informativa |
+| D-0009 | Servicio sin prueba de excentricidad: Excel certifica omitiendo la contribución; el motor falla ruidosamente | abierta |
 
 Ninguna se ha corregido. Las 29 preguntas asociadas están en
 `docs/metrology/NI-MCIT-B-01/METROLOGICAL_QUESTIONS.md`.

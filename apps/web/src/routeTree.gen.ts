@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuditRouteImport } from './routes/audit'
 import { Route as CalibrationsRouteImport } from './routes/calibrations'
 import { Route as ClientsRouteImport } from './routes/clients'
+import { Route as PatternsRouteImport } from './routes/patterns'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SystemRouteImport } from './routes/system'
 import { Route as TemplatesRouteImport } from './routes/templates'
@@ -50,6 +51,11 @@ const CalibrationsRoute = CalibrationsRouteImport.update({
 const ClientsRoute = ClientsRouteImport.update({
   id: '/clients',
   path: '/clients',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PatternsRoute = PatternsRouteImport.update({
+  id: '/patterns',
+  path: '/patterns',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
@@ -148,6 +154,7 @@ export interface FileRoutesByFullPath {
   '/audit': typeof AuditRoute
   '/calibrations': typeof CalibrationsRoute
   '/clients': typeof ClientsRoute
+  '/patterns': typeof PatternsRoute
   '/settings': typeof SettingsRoute
   '/system': typeof SystemRoute
   '/templates': typeof TemplatesRoute
@@ -172,6 +179,7 @@ export interface FileRoutesByTo {
   '/audit': typeof AuditRoute
   '/calibrations': typeof CalibrationsRoute
   '/clients': typeof ClientsRoute
+  '/patterns': typeof PatternsRoute
   '/settings': typeof SettingsRoute
   '/system': typeof SystemRoute
   '/templates': typeof TemplatesRoute
@@ -197,6 +205,7 @@ export interface FileRoutesById {
   '/audit': typeof AuditRoute
   '/calibrations': typeof CalibrationsRoute
   '/clients': typeof ClientsRoute
+  '/patterns': typeof PatternsRoute
   '/settings': typeof SettingsRoute
   '/system': typeof SystemRoute
   '/templates': typeof TemplatesRoute
@@ -223,6 +232,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/calibrations'
     | '/clients'
+    | '/patterns'
     | '/settings'
     | '/system'
     | '/templates'
@@ -247,6 +257,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/calibrations'
     | '/clients'
+    | '/patterns'
     | '/settings'
     | '/system'
     | '/templates'
@@ -271,6 +282,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/calibrations'
     | '/clients'
+    | '/patterns'
     | '/settings'
     | '/system'
     | '/templates'
@@ -296,6 +308,7 @@ export interface RootRouteChildren {
   AuditRoute: typeof AuditRoute
   CalibrationsRoute: typeof CalibrationsRoute
   ClientsRoute: typeof ClientsRoute
+  PatternsRoute: typeof PatternsRoute
   SettingsRoute: typeof SettingsRoute
   SystemRoute: typeof SystemRoute
   TemplatesRoute: typeof TemplatesRoute
@@ -344,6 +357,13 @@ declare module '@tanstack/react-router' {
       path: '/clients'
       fullPath: '/clients'
       preLoaderRoute: typeof ClientsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/patterns': {
+      id: '/patterns'
+      path: '/patterns'
+      fullPath: '/patterns'
+      preLoaderRoute: typeof PatternsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -480,6 +500,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuditRoute: AuditRoute,
   CalibrationsRoute: CalibrationsRoute,
   ClientsRoute: ClientsRoute,
+  PatternsRoute: PatternsRoute,
   SettingsRoute: SettingsRoute,
   SystemRoute: SystemRoute,
   TemplatesRoute: TemplatesRoute,

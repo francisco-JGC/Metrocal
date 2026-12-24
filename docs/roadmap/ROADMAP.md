@@ -675,6 +675,38 @@ Preparado el 24 de diciembre de 2026, a la espera de los libros reales.
   procedimiento versionado en `docs/validation/SEEDS.md`.
 - **Pendiente**: los Excel reales del usuario en `references/seeds/excels/`.
 
+## Semillas reales, catálogo de patrones y captura por puntos · **COMPLETADA**
+
+Ejecutada el 24 de diciembre de 2026, sobre la base de datos del sistema
+anterior (refdb) y las pantallas de referencia.
+
+- **50 semillas de servicios reales** generadas desde refdb
+  (`scripts/seed-from-refdb.py`): 49 ejecutan y 29 400+ valores quedan como
+  líneas base; traducción fiel al mapeo del ERP (punto N → fila 23+N,
+  composición por columnas de punto, áreas de 5 filas rellenadas con
+  AUSENTES cuando el servicio capturó menos lecturas). `empuje__codigo` se
+  construye con los códigos distintos en orden de aparición.
+- **Hallazgo D-0009** (registrado, sin tocar el motor): un servicio sin
+  prueba de excentricidad certificó en el Excel real omitiendo la
+  contribución en silencio (SUMSQ ignora texto); nuestro motor falla
+  ruidosamente. Pregunta abierta para Metrocal.
+- Nuestro BD Patron cubre los 96 códigos de masa usados por los 50
+  servicios (ningún código ausente).
+- **Catálogo de patrones por método** (tabla `method_pattern`, migración
+  00015, módulo Go con auditoría, página «Patrones»): 96 masas del B-01 y
+  7 termohigrómetros/barómetros compartidos (`method='all'`), importados de
+  la base real con su estado activo/inhabilitado
+  (`scripts/load-patterns.py`). Inhabilitar retira del select sin borrar.
+- **Captura por puntos como la toma de datos real**: siempre un punto por
+  defecto, «Agregar punto»/«Eliminar» hasta 10; composición múltiple por
+  punto con selects del catálogo (inactivos visibles pero no elegibles,
+  aviso «sin valores» si el código no está en BD Patron); punto cero fijo
+  de la plantilla; «patrones en uso» (empuje) DERIVADO de las composiciones;
+  termohigrómetro de ambiente elegido del catálogo. Los resultados muestran
+  exactamente los puntos capturados.
+- Verificación: 21/21 Playwright, Go `ok`, `make lint` 0, 50 semillas
+  re-ejecutadas (49 sin diferencias, 1 = D-0009).
+
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 
 Pendiente: pantallas de los módulos empresariales, formularios dinámicos,

@@ -8,6 +8,7 @@ import {
   ScrollText,
   Settings,
   UserRound,
+  Scale,
   Users,
 } from 'lucide-react';
 import { Toaster } from 'sonner';
@@ -35,6 +36,7 @@ const ORGANIZATION: NavigationItem[] = [
 ];
 
 const OVERVIEW: NavigationItem[] = [
+  { to: '/patterns', label: 'Patrones', icon: Scale },
   { to: '/audit', label: 'Auditoría', icon: ScrollText },
   { to: '/settings', label: 'Configuración', icon: Settings },
 ];

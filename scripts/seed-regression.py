@@ -104,10 +104,19 @@ def diff_exports(reference: dict[str, Any], candidate: dict[str, Any]) -> list[s
     return lines
 
 
+class SeedRunError(RuntimeError):
+    """La ejecucion de una semilla no termino en ok; se registra y se sigue."""
+
+    def __init__(self, status: str, detail: Any) -> None:
+        super().__init__(status)
+        self.status = status
+        self.detail = detail
+
+
 def run_seed(seed: dict[str, Any], version_id: str) -> dict[str, Any]:
     run = call("/v1/runs/laboratory", {"version_id": version_id, "inputs": seed["inputs"]})
     if run["status"] != "ok":
-        raise SystemExit(f"semilla {seed['seed']}: ejecucion {run['status']} — revisar antes")
+        raise SeedRunError(run["status"], run.get("error_detail"))
     return call(f"/v1/runs/{run['id']}/export")
 
 
@@ -139,7 +148,12 @@ def main() -> int:
     failures = 0
     for seed_path in seed_paths:
         seed = json.loads(seed_path.read_text())
-        exports = {label: run_seed(seed, vid) for label, vid in ids.items()}
+        try:
+            exports = {label: run_seed(seed, vid) for label, vid in ids.items()}
+        except SeedRunError as error:
+            failures += 1
+            print(f"{seed['seed']}: {error.status} — {json.dumps(error.detail, ensure_ascii=False)[:200]}")
+            continue
         if len(ids) == 1:
             # Contra la linea base de esa version (se crea si no existe).
             (label, export), = exports.items()

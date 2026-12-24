@@ -42,3 +42,14 @@ extraen de ahí**. Este documento solo describe el procedimiento.
 Ida y vuelta verificada: plantilla original + entradas del caso-01 →
 extracción → 29/29 entradas idénticas; la semilla ejecutada en la plataforma
 reproduce las 376 variables calculadas del caso-01 sin diferencias.
+
+## Semillas desde la base de datos del sistema anterior
+
+Sin los libros llenados, `scripts/seed-from-refdb.py` genera semillas desde
+la base real (contenedor `metrocal-refdb`), con el mismo mapeo que usaba el
+ERP al escribir el Excel. Estado actual: 50 servicios certificados → 49
+ejecutan sin diferencias contra su línea base; 1 falla de forma deliberada
+(D-0009: servicio sin prueba de excentricidad, ver
+`docs/metrology/DISCREPANCIAS.md`). Las áreas de 5 filas del libro se
+rellenan con AUSENTES cuando el servicio capturó menos lecturas: así lo ve
+también el Excel (celdas vacías), y un vacío jamás se convierte en cero.

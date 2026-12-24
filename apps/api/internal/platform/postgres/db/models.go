@@ -284,6 +284,21 @@ type MetrocalMethodBlock struct {
 	CreatedAt    pgtype.Timestamptz
 }
 
+type MetrocalMethodPattern struct {
+	ID              pgtype.UUID
+	MethodCode      string
+	Equipment       string
+	Code            string
+	Brand           string
+	Traceability    string
+	Certificate     string
+	UsageType       string
+	NextCalibration pgtype.Date
+	Active          bool
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+}
+
 type MetrocalMethodVariable struct {
 	ID              pgtype.UUID
 	VersionID       pgtype.UUID
