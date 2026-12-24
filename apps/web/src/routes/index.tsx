@@ -4,7 +4,8 @@ import { ClipboardList, FileBadge, ScrollText, Settings } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SystemStatus } from '@/features/health/components/system-status';
-import { methodsQuery } from '@/features/methods/api/methods.queries';
+import { methodsQuery, sessionsQuery } from '@/features/methods/api/methods.queries';
+import { clientsQuery } from '@/features/clients/api/clients.queries';
 import { useSession } from '@/features/auth/hooks/use-session';
 
 export const Route = createFileRoute('/')({
@@ -15,7 +16,18 @@ export const Route = createFileRoute('/')({
 function HomePage() {
   const session = useSession();
   const methods = useQuery(methodsQuery);
+  const sessions = useQuery(sessionsQuery).data?.items ?? [];
+  const clients = useQuery(clientsQuery).data?.items ?? [];
   const items = methods.data?.items ?? [];
+
+  const byStatus = (statuses: string[]) =>
+    sessions.filter((item) => statuses.includes(item.status)).length;
+  const kpis = [
+    { label: 'Calibraciones en curso', value: byStatus(['draft', 'captured']), to: '/calibrations' },
+    { label: 'Calculadas (por revisar)', value: byStatus(['calculated', 'in_review']), to: '/certificates' },
+    { label: 'Revisadas', value: byStatus(['approved']), to: '/certificates' },
+    { label: 'Clientes activos', value: clients.filter((client) => client.active).length, to: '/clients' },
+  ] as const;
 
   const actions = [
     {
@@ -59,6 +71,20 @@ function HomePage() {
           todos los resultados y certificados son borradores.
         </p>
       </header>
+
+      {/* Indicadores del día: cada tarjeta lleva a su sección. */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {kpis.map((kpi) => (
+          <Link
+            key={kpi.label}
+            to={kpi.to}
+            className="border-border hover:bg-accent/40 block rounded-lg border p-4"
+          >
+            <p className="text-2xl font-semibold tabular-nums">{kpi.value}</p>
+            <p className="text-muted-foreground text-xs">{kpi.label}</p>
+          </Link>
+        ))}
+      </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {actions

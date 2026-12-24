@@ -17,6 +17,8 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Clave de idempotencia (UUID) para reintentos seguros de mutaciones. */
   idempotencyKey?: string;
+  /** Completa la petición aunque la página navegue (límite 64 KB de cuerpo). */
+  keepalive?: boolean;
   /** Milisegundos antes de abortar. 0 desactiva el limite. */
   timeoutMs?: number;
 }
@@ -28,7 +30,7 @@ function joinUrl(base: string, path: string): string {
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, idempotencyKey, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
+  const { method = 'GET', body, idempotencyKey, keepalive, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
 
   const controller = new AbortController();
   const timer =
@@ -47,6 +49,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   try {
     response = await fetch(joinUrl(env.VITE_API_BASE_URL, path), {
       method,
+      ...(keepalive ? { keepalive: true } : {}),
       headers,
       credentials: 'include',
       signal: controller.signal,

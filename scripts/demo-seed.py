@@ -95,6 +95,22 @@ def ensure_pilot_method() -> str:
     return next(v["id"] for v in versions["items"] if v["label"] == "fase2c-v1")
 
 
+def ensure_demo_client() -> None:
+    """Cliente de demostracion para el catalogo (idempotente por nombre)."""
+    existing = call("/v1/clients")["items"]
+    if any(c["company_name"] == "Laboratorio Ejemplo S.A." for c in existing):
+        print("cliente de ejemplo ya existia")
+        return
+    call("/v1/clients", {
+        "company_name": "Laboratorio Ejemplo S.A.",
+        "contact_name": "Contacto Demo",
+        "email": "demo@ejemplo.com",
+        "phone": "2222-0000",
+        "address": "Managua, Nicaragua",
+    })
+    print("cliente de ejemplo creado")
+
+
 def ensure_device_catalog(vid: str) -> None:
     """Catalogo de dispositivos del metodo (vocabulario del sistema anterior)."""
     definition = call(f"/v1/versions/{vid}")
@@ -160,6 +176,7 @@ def main() -> int:
     vid = ensure_pilot_method()
     ensure_profiles(vid)
     ensure_device_catalog(vid)
+    ensure_demo_client()
     demo_calibration(vid)
     print("\nENTORNO DE DEMOSTRACION LISTO")
     print("  usuarios: admin/metrologo/tecnico/auditor @metrocal.local")

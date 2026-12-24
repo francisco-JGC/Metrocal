@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { ArrowLeft, ArrowRight, Eraser, FileText, Play } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -16,6 +17,7 @@ import { PointResults } from '@/features/calibration/components/point-results';
 import { useDefinitionCapture } from '@/features/calibration/hooks/use-definition-capture';
 import { DynamicForm } from '@/features/forms/components/dynamic-form';
 import { useSession } from '@/features/auth/hooks/use-session';
+import { clientsQuery } from '@/features/clients/api/clients.queries';
 import { TraceView } from '@/features/audit/components/trace-view';
 import type { Variable } from '@/features/methods/api/types';
 
@@ -233,6 +235,14 @@ function CalibratePage() {
       : stageBlocks;
   const scalarsInStage = scalarsByStage.get(stage) ?? [];
 
+  // Catálogo de clientes: elegir la empresa autocompleta la dirección.
+  const clients = useQuery(clientsQuery).data?.items ?? [];
+  const pickClient = (name: string) => {
+    capture.setAdmin('client_name', name);
+    const match = clients.find((client) => client.company_name === name && client.active);
+    if (match && match.address) capture.setAdmin('client_address', match.address);
+  };
+
   // Catálogo de dispositivos del método (tabla tbl_dispositivos, si existe).
   const deviceCatalog = useMemo(() => {
     const table = definition.reference_tables.find((t) => t.name === 'tbl_dispositivos');
@@ -391,10 +401,26 @@ function CalibratePage() {
                       <Label htmlFor={`adm-${key}`}>{label}</Label>
                       <Input
                         id={`adm-${key}`}
+                        list={key === 'client_name' ? 'client-catalog' : undefined}
                         value={capture.state.admin?.[key] ?? ''}
-                        onChange={(event) => capture.setAdmin(key, event.target.value)}
+                        onChange={(event) =>
+                          key === 'client_name'
+                            ? pickClient(event.target.value)
+                            : capture.setAdmin(key, event.target.value)
+                        }
                         disabled={!session.canOperate}
                       />
+                      {key === 'client_name' ? (
+                        <datalist id="client-catalog" aria-label="clientes registrados">
+                          {clients
+                            .filter((client) => client.active)
+                            .map((client) => (
+                              <option key={client.id} value={client.company_name}>
+                                {client.company_name}
+                              </option>
+                            ))}
+                        </datalist>
+                      ) : null}
                     </div>
                   ))}
                   <div className="space-y-1.5">

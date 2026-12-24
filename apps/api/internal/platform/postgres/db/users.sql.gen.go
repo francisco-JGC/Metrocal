@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countActiveAdmins = `-- name: CountActiveAdmins :one
+SELECT count(*) FROM metrocal.user_account WHERE role = 'admin' AND active
+`
+
+func (q *Queries) CountActiveAdmins(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countActiveAdmins)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countUsers = `-- name: CountUsers :one
 SELECT count(*) FROM metrocal.user_account
 `
@@ -25,7 +36,7 @@ func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 const createUser = `-- name: CreateUser :one
 INSERT INTO metrocal.user_account (email, display_name, password_hash, role)
 VALUES ($1, $2, $3, $4)
-RETURNING id, email, display_name, password_hash, role, active, created_at, updated_at
+RETURNING id, email, display_name, password_hash, role, active, created_at, updated_at, password_changed_at
 `
 
 type CreateUserParams struct {
@@ -52,12 +63,13 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (Metroca
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PasswordChangedAt,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, display_name, password_hash, role, active, created_at, updated_at FROM metrocal.user_account WHERE email = $1 AND active
+SELECT id, email, display_name, password_hash, role, active, created_at, updated_at, password_changed_at FROM metrocal.user_account WHERE email = $1 AND active
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (MetrocalUserAccount, error) {
@@ -72,12 +84,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (MetrocalUse
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PasswordChangedAt,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, display_name, password_hash, role, active, created_at, updated_at FROM metrocal.user_account WHERE id = $1 AND active
+SELECT id, email, display_name, password_hash, role, active, created_at, updated_at, password_changed_at FROM metrocal.user_account WHERE id = $1 AND active
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (MetrocalUserAccount, error) {
@@ -92,12 +105,34 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (MetrocalUser
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PasswordChangedAt,
+	)
+	return i, err
+}
+
+const getUserByIDAny = `-- name: GetUserByIDAny :one
+SELECT id, email, display_name, password_hash, role, active, created_at, updated_at, password_changed_at FROM metrocal.user_account WHERE id = $1
+`
+
+func (q *Queries) GetUserByIDAny(ctx context.Context, id pgtype.UUID) (MetrocalUserAccount, error) {
+	row := q.db.QueryRow(ctx, getUserByIDAny, id)
+	var i MetrocalUserAccount
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.DisplayName,
+		&i.PasswordHash,
+		&i.Role,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PasswordChangedAt,
 	)
 	return i, err
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, email, display_name, password_hash, role, active, created_at, updated_at FROM metrocal.user_account ORDER BY created_at
+SELECT id, email, display_name, password_hash, role, active, created_at, updated_at, password_changed_at FROM metrocal.user_account ORDER BY created_at
 `
 
 func (q *Queries) ListUsers(ctx context.Context) ([]MetrocalUserAccount, error) {
@@ -118,6 +153,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]MetrocalUserAccount, error) 
 			&i.Active,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PasswordChangedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -127,4 +163,85 @@ func (q *Queries) ListUsers(ctx context.Context) ([]MetrocalUserAccount, error) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateUserPassword = `-- name: UpdateUserPassword :one
+UPDATE metrocal.user_account
+SET password_hash = $1, password_changed_at = now()
+WHERE id = $2
+RETURNING id, email, display_name, password_hash, role, active, created_at, updated_at, password_changed_at
+`
+
+type UpdateUserPasswordParams struct {
+	PasswordHash string
+	ID           pgtype.UUID
+}
+
+func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) (MetrocalUserAccount, error) {
+	row := q.db.QueryRow(ctx, updateUserPassword, arg.PasswordHash, arg.ID)
+	var i MetrocalUserAccount
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.DisplayName,
+		&i.PasswordHash,
+		&i.Role,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PasswordChangedAt,
+	)
+	return i, err
+}
+
+const updateUserRole = `-- name: UpdateUserRole :one
+UPDATE metrocal.user_account SET role = $1 WHERE id = $2 RETURNING id, email, display_name, password_hash, role, active, created_at, updated_at, password_changed_at
+`
+
+type UpdateUserRoleParams struct {
+	Role string
+	ID   pgtype.UUID
+}
+
+func (q *Queries) UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) (MetrocalUserAccount, error) {
+	row := q.db.QueryRow(ctx, updateUserRole, arg.Role, arg.ID)
+	var i MetrocalUserAccount
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.DisplayName,
+		&i.PasswordHash,
+		&i.Role,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PasswordChangedAt,
+	)
+	return i, err
+}
+
+const updateUserStatus = `-- name: UpdateUserStatus :one
+UPDATE metrocal.user_account SET active = $1 WHERE id = $2 RETURNING id, email, display_name, password_hash, role, active, created_at, updated_at, password_changed_at
+`
+
+type UpdateUserStatusParams struct {
+	Active bool
+	ID     pgtype.UUID
+}
+
+func (q *Queries) UpdateUserStatus(ctx context.Context, arg UpdateUserStatusParams) (MetrocalUserAccount, error) {
+	row := q.db.QueryRow(ctx, updateUserStatus, arg.Active, arg.ID)
+	var i MetrocalUserAccount
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.DisplayName,
+		&i.PasswordHash,
+		&i.Role,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PasswordChangedAt,
+	)
+	return i, err
 }

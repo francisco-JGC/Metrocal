@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -130,6 +131,9 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, domain.ErrInvalidKey):
 		httpx.WriteProblem(w, r, http.StatusUnprocessableEntity, "definicion_invalida", err.Error())
 	default:
+		// La causa real queda en el log del servidor; al cliente solo el
+		// problema genérico (sin internals).
+		slog.ErrorContext(r.Context(), "error interno", "error", err.Error())
 		httpx.WriteProblem(w, r, http.StatusInternalServerError, "error_interno",
 			"no fue posible completar la operación")
 	}

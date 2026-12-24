@@ -1,5 +1,5 @@
 import { apiRequest } from '@/lib/api-client';
-import { dueOperations, getOperation, markStatus, remove } from './outbox';
+import { dueOperations, getOperation, markStatus, recoverStaleInFlight, remove } from './outbox';
 
 /**
  * Drena la cola de operaciones pendientes contra la API.
@@ -10,6 +10,7 @@ import { dueOperations, getOperation, markStatus, remove } from './outbox';
  */
 export async function drainOutbox(): Promise<{ sent: number; failed: number }> {
   if (!navigator.onLine) return { sent: 0, failed: 0 };
+  await recoverStaleInFlight();
   let sent = 0;
   let failed = 0;
   for (const operation of await dueOperations()) {
@@ -20,6 +21,9 @@ export async function drainOutbox(): Promise<{ sent: number; failed: number }> {
         method: operation.method,
         body: operation.payload,
         idempotencyKey: operation.operationId,
+        // El guardado sobrevive a la navegación (los cuerpos son de ~3 KB,
+        // muy por debajo del límite de 64 KB de keepalive).
+        keepalive: true,
       });
       // Si alguien actualizo la carga durante el vuelo, se reencola la nueva
       // version en lugar de eliminarla: la ultima escritura siempre llega.

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { backoffDelayMs, countByStatus, dueOperations, enqueue, enqueueLatest, getOperation, markStatus } from './outbox';
+import { backoffDelayMs, countByStatus, dueOperations, enqueue, enqueueLatest, getOperation, markStatus, recoverStaleInFlight } from './outbox';
 import { getDb, purgeLocalData, resetDbHandleForTests } from './db';
 
 const base = {
@@ -78,5 +78,19 @@ describe('offline operation queue', () => {
     expect(held?.status).toBe('in_flight');
     // El drenador compara updatedAt (4000 > inicio del vuelo) → reencola.
     expect(held && held.updatedAt > 3_000).toBe(true);
+  });
+
+
+  // Una navegación puede matar el JS a mitad del envío: el vuelo huérfano
+  // debe volver a pending pasado el umbral, jamás quedarse atascado.
+  it('recupera los vuelos huérfanos', async () => {
+    await enqueue({ ...base, operationId: 'op-stale', now: 1_000 });
+    await markStatus('op-stale', 'in_flight', null, 1_000);
+    expect(await recoverStaleInFlight(60_000, 30_000)).toBe(0);
+    expect((await getOperation('op-stale'))?.status).toBe('in_flight');
+    expect(await recoverStaleInFlight(60_000, 62_000)).toBe(1);
+    const held = await getOperation('op-stale');
+    expect(held?.status).toBe('pending');
+    expect(held?.nextAttemptAt).toBe(62_000);
   });
 });

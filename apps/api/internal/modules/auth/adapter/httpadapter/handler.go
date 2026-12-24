@@ -40,8 +40,12 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Post("/bootstrap", h.bootstrap)
 		r.Get("/me", h.me)
 		r.With(h.Middleware).Group(func(r chi.Router) {
+			r.Post("/password", h.changeMyPassword)
 			r.Get("/users", h.listUsers)
 			r.Post("/users", h.createUser)
+			r.Patch("/users/{id}/status", h.setUserStatus)
+			r.Patch("/users/{id}/role", h.setUserRole)
+			r.Post("/users/{id}/password", h.resetUserPassword)
 		})
 	})
 }
@@ -183,6 +187,74 @@ func (h *Handler) createUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, r, http.StatusCreated, user)
+}
+
+// setUserStatus activa o desactiva una cuenta (solo administración).
+func (h *Handler) setUserStatus(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Active bool `json:"active"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	principal, _ := identity.FromContext(r.Context())
+	user, err := h.service.SetUserStatus(r.Context(), principal.ID, chi.URLParam(r, "id"), body.Active)
+	if err != nil {
+		httpx.WriteProblem(w, r, http.StatusUnprocessableEntity, "estado_invalido", err.Error())
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, user)
+}
+
+// setUserRole cambia el rol de una cuenta (solo administración).
+func (h *Handler) setUserRole(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Role string `json:"role"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	principal, _ := identity.FromContext(r.Context())
+	user, err := h.service.SetUserRole(r.Context(), principal.ID, chi.URLParam(r, "id"), domain.Role(body.Role))
+	if err != nil {
+		httpx.WriteProblem(w, r, http.StatusUnprocessableEntity, "rol_invalido", err.Error())
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, user)
+}
+
+// resetUserPassword fija una contraseña nueva (solo administración).
+func (h *Handler) resetUserPassword(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Password string `json:"password"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	user, err := h.service.ResetUserPassword(r.Context(), chi.URLParam(r, "id"), body.Password)
+	if err != nil {
+		httpx.WriteProblem(w, r, http.StatusUnprocessableEntity, "contrasena_invalida", err.Error())
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, user)
+}
+
+// changeMyPassword cambia la contraseña de la cuenta autenticada.
+func (h *Handler) changeMyPassword(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Current string `json:"current"`
+		Next    string `json:"next"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	principal, _ := identity.FromContext(r.Context())
+	user, err := h.service.ChangeMyPassword(r.Context(), principal.ID, body.Current, body.Next)
+	if err != nil {
+		httpx.WriteProblem(w, r, http.StatusUnprocessableEntity, "contrasena_invalida", err.Error())
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, user)
 }
 
 func (h *Handler) setSession(w http.ResponseWriter, token string, maxAge int) {

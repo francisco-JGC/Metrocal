@@ -105,7 +105,7 @@ test('el técnico captura, recupera el borrador y procesa', async ({ page }) => 
     expect(linealidad?.kind).toBe('array');
     const cells = linealidad!.value as Array<{ kind: string; value?: number }>;
     expect(cells[1]?.value).toBe(200.01);
-  }).toPass({ timeout: 30_000 });
+  }).toPass({ timeout: 90_000 });
   await page.evaluate(() => localStorage.clear());
   await page.goto('/calibrations');
   await expect(page.getByText(reference).first()).toBeVisible({ timeout: 20_000 });

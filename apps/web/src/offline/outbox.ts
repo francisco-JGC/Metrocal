@@ -100,6 +100,28 @@ export async function markStatus(
   });
 }
 
+/**
+ * Reencola los vuelos huerfanos: una navegacion puede matar el JS a mitad
+ * del envio y dejar la operacion en `in_flight` para siempre. Todo vuelo
+ * con mas de `maxAgeMs` sin tocar vuelve a `pending` (el envio es
+ * idempotente: reintentar un envio que si llego no duplica nada).
+ */
+export async function recoverStaleInFlight(
+  maxAgeMs = 15_000,
+  now: number = Date.now(),
+): Promise<number> {
+  const db = await getDb();
+  const all = await db.getAll('outbox');
+  let recovered = 0;
+  for (const op of all) {
+    if (op.status === 'in_flight' && now - op.updatedAt > maxAgeMs) {
+      await db.put('outbox', { ...op, status: 'pending', nextAttemptAt: now, updatedAt: now });
+      recovered += 1;
+    }
+  }
+  return recovered;
+}
+
 /** Recupera una operacion por su clave de idempotencia. */
 export async function getOperation(operationId: string): Promise<OutboxOperation | undefined> {
   const db = await getDb();

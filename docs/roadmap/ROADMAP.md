@@ -572,6 +572,37 @@ producción (confidencial, `references/`; restaurable con
 - Verificación: 21/21 Playwright (1 flaky que pasó al reintento), lint 0,
   motor intacto.
 
+## Autenticación reforzada, clientes y panel · **COMPLETADA**
+
+Ejecutada el 24 de diciembre de 2026.
+
+- **Gestión de cuentas** (solo administración) con salvaguardas probadas por
+  prueba unitaria: nadie se desactiva a sí mismo, nadie cambia su propio rol
+  y siempre queda al menos un administrador activo. Crear cuenta, cambiar
+  rol, activar/desactivar y restablecer contraseña; cambio de contraseña
+  propio para cualquier rol (`POST /v1/auth/password`, permitido
+  explícitamente en la política). **Toda acción es atómica con su evento de
+  auditoría** (migración del adaptador de auth al patrón transaccional).
+- **Invalidación real de sesiones**: la ficha lleva `iat` y toda ficha
+  emitida antes del último cambio de contraseña (`password_changed_at`,
+  migración 00013) se rechaza. Desactivar una cuenta ya cortaba el acceso
+  por verificación por petición.
+- **Módulo de clientes** (migración 00014): alta/edición/inhabilitación —
+  jamás borrado — con auditoría de antes/después; el asistente autocompleta
+  la dirección al elegir la empresa del catálogo. Técnico y auditor no
+  escriben (verificado 403).
+- **Diseño tipo panel** (como la web de referencia): barra lateral con los
+  grupos «organización» (Panel de control, Calibraciones, Certificados,
+  Clientes, Usuarios[admin]) y «descripción general» (Auditoría,
+  Configuración); identidad al pie; «Bienvenido, {nombre}»; KPIs enlazados
+  en el Panel de control; barra inferior en móvil.
+- **Observabilidad**: los 500 registran su causa real en el log del servidor
+  (antes se descartaba).
+- **Cola offline endurecida** (hallado por los E2E): rescate de operaciones
+  huérfanas en `in_flight` (navegación que mata el JS a mitad de envío) y
+  envío con `keepalive` para sobrevivir a la navegación — el escenario del
+  técnico pasó de 31,9 min con reintentos a 3/3 en 11,7 s sin reintentos.
+
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 
 Pendiente: pantallas de los módulos empresariales, formularios dinámicos,

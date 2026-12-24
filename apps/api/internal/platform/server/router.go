@@ -15,9 +15,13 @@ import (
 	auditloghttp "github.com/metrocal/platform/apps/api/internal/modules/auditlog/adapter/httpadapter"
 	auditlogpg "github.com/metrocal/platform/apps/api/internal/modules/auditlog/adapter/postgresadapter"
 	auditlogapp "github.com/metrocal/platform/apps/api/internal/modules/auditlog/app"
+	authaudit "github.com/metrocal/platform/apps/api/internal/modules/auth/adapter/auditadapter"
 	authhttp "github.com/metrocal/platform/apps/api/internal/modules/auth/adapter/httpadapter"
 	authpg "github.com/metrocal/platform/apps/api/internal/modules/auth/adapter/postgresadapter"
 	authapp "github.com/metrocal/platform/apps/api/internal/modules/auth/app"
+	clientshttp "github.com/metrocal/platform/apps/api/internal/modules/clients/adapter/httpadapter"
+	clientspg "github.com/metrocal/platform/apps/api/internal/modules/clients/adapter/postgresadapter"
+	clientsapp "github.com/metrocal/platform/apps/api/internal/modules/clients/app"
 	healthhttp "github.com/metrocal/platform/apps/api/internal/modules/health/adapter/httpadapter"
 	healthapp "github.com/metrocal/platform/apps/api/internal/modules/health/app"
 	methodsaudit "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/auditadapter"
@@ -65,7 +69,9 @@ func NewRouter(deps Dependencies) http.Handler {
 
 	// Autenticacion y autorizacion por roles.
 	authRepository := authpg.NewRepository(deps.Pool)
-	authService := authapp.NewService(authRepository, authRepository, deps.Config.Session.SigningKey)
+	accountRecorder := audit.NewRecorder(deps.Pool)
+	authService := authapp.NewService(authRepository, authRepository, deps.Config.Session.SigningKey).
+		WithAuditor(authaudit.NewAuditor(accountRecorder), authRepository)
 	authHandler := authhttp.NewHandler(authService, deps.Config.Session.CookieSecure)
 	authHandler.Routes(r)
 
@@ -82,8 +88,13 @@ func NewRouter(deps Dependencies) http.Handler {
 		repository,
 		methodspdf.NewRenderer(pdf.NewClient(deps.Config.PDF.BaseURL, deps.Config.PDF.Token)),
 	)
+	clientsRepository := clientspg.NewRepository(deps.Pool)
+	clientsService := clientsapp.NewService(
+		clientsRepository, authaudit.NewAuditor(accountRecorder), clientsRepository,
+	)
 	r.Group(func(r chi.Router) {
 		r.Use(authHandler.Middleware)
+		clientshttp.NewHandler(clientsService).Routes(r)
 		methodshttp.NewHandler(methodsService).Routes(r)
 		// Bitacora de auditoria: lectura para cualquier rol autenticado.
 		auditloghttp.NewHandler(auditlogapp.NewService(auditlogpg.NewReader(deps.Pool)), auditRecorder).Routes(r)

@@ -14,8 +14,10 @@ type Querier interface {
 	// Serializa el encadenamiento de la bitacora entre transacciones. El cerrojo
 	// consultivo se libera automaticamente al confirmar o revertir.
 	AcquireAuditChainLock(ctx context.Context) error
+	CountActiveAdmins(ctx context.Context) (int64, error)
 	CountUsers(ctx context.Context) (int64, error)
 	CreateCertificateDraft(ctx context.Context, arg CreateCertificateDraftParams) (MetrocalCertificateDraft, error)
+	CreateClient(ctx context.Context, arg CreateClientParams) (MetrocalClient, error)
 	CreateFormField(ctx context.Context, arg CreateFormFieldParams) (MetrocalFormField, error)
 	CreateMethod(ctx context.Context, arg CreateMethodParams) (MetrocalCalibrationMethod, error)
 	CreateRun(ctx context.Context, arg CreateRunParams) (MetrocalCalculationRun, error)
@@ -30,6 +32,7 @@ type Querier interface {
 	GetCertificateDraft(ctx context.Context, id pgtype.UUID) (MetrocalCertificateDraft, error)
 	GetCertificateDraftContent(ctx context.Context, id pgtype.UUID) (GetCertificateDraftContentRow, error)
 	GetCertificateProfile(ctx context.Context, arg GetCertificateProfileParams) (MetrocalCertificateProfile, error)
+	GetClient(ctx context.Context, id pgtype.UUID) (MetrocalClient, error)
 	GetCurrentVersion(ctx context.Context, code string) (MetrocalMethodVersion, error)
 	// Devuelve el hash del ultimo evento registrado, base del encadenamiento.
 	GetLastAuditHash(ctx context.Context) ([]byte, error)
@@ -40,6 +43,7 @@ type Querier interface {
 	GetSubprocessTemplate(ctx context.Context, id pgtype.UUID) (MetrocalSubprocessTemplate, error)
 	GetUserByEmail(ctx context.Context, email string) (MetrocalUserAccount, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (MetrocalUserAccount, error)
+	GetUserByIDAny(ctx context.Context, id pgtype.UUID) (MetrocalUserAccount, error)
 	GetVariable(ctx context.Context, arg GetVariableParams) (MetrocalMethodVariable, error)
 	GetVersion(ctx context.Context, id pgtype.UUID) (MetrocalMethodVersion, error)
 	// Inserta un evento de auditoria encadenado al anterior.
@@ -52,6 +56,7 @@ type Querier interface {
 	ListBlocks(ctx context.Context, versionID pgtype.UUID) ([]MetrocalMethodBlock, error)
 	ListCertificateDraftsByRun(ctx context.Context, runID pgtype.UUID) ([]MetrocalCertificateDraft, error)
 	ListCertificateProfiles(ctx context.Context, versionID pgtype.UUID) ([]MetrocalCertificateProfile, error)
+	ListClients(ctx context.Context) ([]MetrocalClient, error)
 	ListFormFieldsByVersion(ctx context.Context, versionID pgtype.UUID) ([]MetrocalFormField, error)
 	ListFormSections(ctx context.Context, versionID pgtype.UUID) ([]MetrocalFormSection, error)
 	ListMethods(ctx context.Context) ([]MetrocalCalibrationMethod, error)
@@ -69,7 +74,12 @@ type Querier interface {
 	PurgeExpiredRevocations(ctx context.Context) error
 	ReviewSession(ctx context.Context, arg ReviewSessionParams) (MetrocalCalibrationSession, error)
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) error
+	SetClientStatus(ctx context.Context, arg SetClientStatusParams) (MetrocalClient, error)
+	UpdateClient(ctx context.Context, arg UpdateClientParams) (MetrocalClient, error)
 	UpdateSessionInputs(ctx context.Context, arg UpdateSessionInputsParams) (MetrocalCalibrationSession, error)
+	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) (MetrocalUserAccount, error)
+	UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) (MetrocalUserAccount, error)
+	UpdateUserStatus(ctx context.Context, arg UpdateUserStatusParams) (MetrocalUserAccount, error)
 	UpdateVariableFormula(ctx context.Context, arg UpdateVariableFormulaParams) (MetrocalMethodVariable, error)
 	// El disparador de la base impide alterar el contenido de una version
 	// aprobada; aqui solo se avanza de estado.

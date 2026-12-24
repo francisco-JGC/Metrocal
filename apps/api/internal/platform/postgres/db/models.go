@@ -236,6 +236,18 @@ type MetrocalCertificateSequence struct {
 	LastIndex int32
 }
 
+type MetrocalClient struct {
+	ID          pgtype.UUID
+	CompanyName string
+	ContactName string
+	Email       string
+	Phone       string
+	Address     string
+	Active      bool
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
 type MetrocalFormField struct {
 	ID           pgtype.UUID
 	SectionID    pgtype.UUID
@@ -343,12 +355,13 @@ type MetrocalSubprocessTemplate struct {
 }
 
 type MetrocalUserAccount struct {
-	ID           pgtype.UUID
-	Email        string
-	DisplayName  string
-	PasswordHash string
-	Role         string
-	Active       bool
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
+	ID                pgtype.UUID
+	Email             string
+	DisplayName       string
+	PasswordHash      string
+	Role              string
+	Active            bool
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+	PasswordChangedAt pgtype.Timestamptz
 }
