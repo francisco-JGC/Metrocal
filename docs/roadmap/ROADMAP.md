@@ -817,6 +817,26 @@ Ejecutada el 24 de diciembre de 2026, con luz verde explícita del usuario.
   libro solo admite 5 equipos ambientales y se mantenía sobrescribiendo
   filas (el 03 fue reemplazado por el 06); la plataforma crece sin límite.
 
+## Hoja de campo alineada al formato FA · **COMPLETADA**
+
+Ejecutada el 24 de diciembre de 2026, contra `annotation-sheets/` del ERP
+(carta, márgenes 1.5/1/0.4/0.4 in, cabecera de tres celdas, pie con versión
+documental).
+
+- **Cabecera del formato FA**: empresa · «Nombre: FA» + título «(Calibración
+  fuera del Alcance de Acreditación)» · «Código: No Aplica (NA)». Sin logo
+  (membrete = emisión oficial).
+- **Equipos ambientales precargados** del catálogo (activos) en «Patrones
+  utilizados», como la hoja real; las masas se anotan en campo.
+- **Pie documental honesto**: «Formato de referencia: FA, versión 1 aprobada
+  el 2019-05-25 · impreso desde la plataforma Metrocal (borrador, sin valor
+  de formato aprobado)».
+- Al imprimir, el shell desaparece (barra lateral, encabezado y barra móvil
+  con `print:hidden`): solo papel.
+- Nuestra hoja conserva sus mejoras sobre la real: columnas «sin carga»,
+  10 puntos de linealidad, estabilización y presión.
+- Verificación: 21/21 Playwright, lint 0.
+
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 
 Pendiente: pantallas de los módulos empresariales, formularios dinámicos,

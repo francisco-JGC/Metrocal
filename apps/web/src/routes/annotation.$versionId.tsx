@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { definitionQuery } from '@/features/methods/api/methods.queries';
+import { patternsQuery } from '@/features/patterns/api/patterns.queries';
 
 export const Route = createFileRoute('/annotation/$versionId')({
   loader: ({ context, params }) =>
@@ -35,6 +36,12 @@ const ECCENTRICITY_POSITIONS = ['Centro', 'Frente', 'Atrás', 'Izquierda', 'Dere
 function AnnotationPage() {
   const { versionId } = Route.useParams();
   const definition = useQuery(definitionQuery(versionId)).data;
+  // Equipos ambientales activos del catálogo: pocos y conocidos, van
+  // precargados como en la hoja del sistema de referencia.
+  const patterns = useQuery(patternsQuery(definition?.method.code ?? '')).data?.items ?? [];
+  const ambientEquipment = patterns.filter(
+    (item) => item.active && item.equipment.startsWith('Termo'),
+  );
   if (!definition) return <p className="text-muted-foreground text-sm">Cargando…</p>;
 
   const blank = (width: string) => (
@@ -61,16 +68,34 @@ function AnnotationPage() {
         </Button>
       </div>
 
-      <header className="border-border border-2 p-3 text-center">
-        <h1 className="text-base font-bold">HOJA DE ANOTACIÓN DE RESULTADOS DE CALIBRACIÓN</h1>
-        <p className="text-sm">
-          Método: {definition.method.code} — {definition.method.name}
-        </p>
-        <p className="text-muted-foreground text-xs">
-          Documento de campo para registro manual; los datos se transcriben después a la
-          plataforma. No es un certificado.
-        </p>
+      {/* Cabecera del formato FA del laboratorio: tres celdas (empresa ·
+          nombre y título · código). Sin logo: el membrete es de la emisión
+          oficial. */}
+      <header className="flex items-stretch text-center text-sm">
+        <div className="border-border flex w-44 flex-col items-center justify-center border p-2">
+          <span className="text-xs leading-tight">
+            Metrología Consultores de Nicaragua S.A.
+          </span>
+        </div>
+        <div className="border-border flex-1 border border-l-0 p-2">
+          <p className="text-sm font-semibold">Nombre: FA</p>
+          <h1 className="text-base font-bold leading-tight">
+            Hoja de Anotación de Resultados de Calibración (Calibración fuera del Alcance de
+            Acreditación)
+          </h1>
+        </div>
+        <div className="border-border flex w-44 flex-col items-center justify-center border border-l-0 p-2 text-xs">
+          <span>Código:</span>
+          <span>No Aplica (NA)</span>
+        </div>
       </header>
+      <p className="text-center text-sm">
+        Método: {definition.method.code} — {definition.method.name}
+      </p>
+      <p className="text-muted-foreground text-center text-xs print:hidden">
+        Documento de campo para registro manual; los datos se transcriben después a la
+        plataforma. No es un certificado.
+      </p>
 
       <section>
         <h2 className="mb-1 text-sm font-bold">1. Identificación</h2>
@@ -118,7 +143,16 @@ function AnnotationPage() {
       <AnnotationTable
         title="6. Patrones utilizados"
         head={['Descripción', 'Código', 'Observaciones']}
-        rows={Array.from({ length: 6 }, () => ['', '', ''])}
+        rows={[
+          // Equipos ambientales activos, precargados del catálogo (como la
+          // hoja del sistema de referencia); las masas se anotan en campo.
+          ...ambientEquipment.map((item) => [
+            `${item.equipment} ${item.brand}`.trim(),
+            item.code,
+            '',
+          ]),
+          ...Array.from({ length: 6 }, () => ['', '', '']),
+        ]}
       />
 
       <section>
@@ -130,6 +164,10 @@ function AnnotationPage() {
         <p className="border-t border-neutral-500 pt-1">Técnico responsable</p>
         <p className="border-t border-neutral-500 pt-1">Fecha</p>
       </footer>
+      <p className="text-muted-foreground pt-2 text-right text-xs">
+        Formato de referencia: FA, versión 1 aprobada el 2019-05-25 · impreso desde la
+        plataforma Metrocal (borrador, sin valor de formato aprobado).
+      </p>
     </div>
   );
 }

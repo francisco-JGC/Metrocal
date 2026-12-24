@@ -94,7 +94,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </a>
 
       {/* Barra lateral (escritorio) */}
-      <aside className="border-border bg-card sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r lg:flex">
+      <aside className="border-border bg-card sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r lg:flex print:hidden">
         <div className="px-4 py-4">
           <p className="text-base font-semibold tracking-tight">{t.app.name}</p>
           <p className="text-muted-foreground text-xs">{t.app.tagline}</p>
@@ -111,7 +111,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Encabezado */}
-        <header className="border-border bg-card sticky top-0 z-30 border-b">
+        <header className="border-border bg-card sticky top-0 z-30 border-b print:hidden">
           <div className="flex items-center justify-between gap-2 px-4 py-3">
             <div className="lg:hidden">
               <span className="text-base font-semibold tracking-tight">{t.app.name}</span>
@@ -135,7 +135,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Barra inferior (móvil) */}
       <nav
         aria-label="Principal"
-        className="border-border bg-card fixed inset-x-0 bottom-0 z-30 border-t lg:hidden"
+        className="border-border bg-card fixed inset-x-0 bottom-0 z-30 border-t lg:hidden print:hidden"
       >
         <ul className="flex items-stretch justify-around">
           {mobileItems.map((item) => (
