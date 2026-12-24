@@ -134,13 +134,19 @@ func SecurityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		header := w.Header()
 		header.Set("X-Content-Type-Options", "nosniff")
-		header.Set("X-Frame-Options", "DENY")
+		// SAMEORIGIN / 'self': la propia aplicación embebe la previsualización
+		// del certificado en un iframe; el framing desde otros orígenes sigue
+		// bloqueado.
+		header.Set("X-Frame-Options", "SAMEORIGIN")
 		header.Set("Referrer-Policy", "no-referrer")
 		header.Set("Cross-Origin-Opener-Policy", "same-origin")
 		header.Set("Cross-Origin-Resource-Policy", "same-site")
 		header.Set("Permissions-Policy", "geolocation=(), microphone=(), camera=(self)")
-		// La API solo devuelve datos; no debe ejecutar ni incrustar recursos.
-		header.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		// La API solo devuelve datos; no debe ejecutar ni incrustar recursos
+		// externos. 'unsafe-inline' de estilos: el certificado HTML lleva su
+		// hoja embebida.
+		header.Set("Content-Security-Policy",
+			"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'")
 		next.ServeHTTP(w, r)
 	})
 }

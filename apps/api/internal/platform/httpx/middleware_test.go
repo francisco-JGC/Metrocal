@@ -73,8 +73,10 @@ func TestSecurityHeadersAreAlwaysApplied(t *testing.T) {
 
 	expected := map[string]string{
 		"X-Content-Type-Options": "nosniff",
-		"X-Frame-Options":        "DENY",
-		"Referrer-Policy":        "no-referrer",
+		// SAMEORIGIN: la aplicación embebe la previsualización del
+		// certificado; el framing externo sigue bloqueado.
+		"X-Frame-Options": "SAMEORIGIN",
+		"Referrer-Policy": "no-referrer",
 	}
 	for header, value := range expected {
 		if got := rec.Header().Get(header); got != value {

@@ -1,10 +1,29 @@
 import { useMemo, useState } from 'react';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, FileText } from 'lucide-react';
+import { CheckCircle2, Download, Eye, FileBadge, FileText } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   definitionQuery,
   sessionRunsQuery,
@@ -13,8 +32,8 @@ import {
   useReviewSession,
 } from '@/features/methods/api/methods.queries';
 import { useSession } from '@/features/auth/hooks/use-session';
-import { SESSION_STATUS } from './calibrations';
 import { savingToast } from '@/lib/feedback';
+import { SESSION_STATUS } from './calibrations';
 import type { Session } from '@/features/methods/api/types';
 
 interface CertificatesSearch {
@@ -35,68 +54,86 @@ export const Route = createFileRoute('/certificates/')({
 function CertificatesPage() {
   const search = Route.useSearch();
   const auth = useSession();
-  const sessionsData = useQuery(sessionsQuery).data;
+  const sessionsData = useQuery(sessionsQuery);
   const [selectedId, setSelectedId] = useState(search.session ?? '');
 
   const relevant = useMemo(
     () =>
-      (sessionsData?.items ?? []).filter((item) =>
+      (sessionsData.data?.items ?? []).filter((item) =>
         ['captured', 'calculated', 'in_review', 'approved'].includes(item.status),
       ),
-    [sessionsData],
+    [sessionsData.data],
   );
   const selected = relevant.find((item) => item.id === selectedId) ?? relevant[0];
 
   return (
-    <div className="space-y-5">
+    <div className="animate-in fade-in slide-in-from-bottom-2 space-y-5 duration-300">
       <header className="space-y-1">
         <h1 className="text-lg font-semibold">Certificados</h1>
         <p className="text-muted-foreground text-sm">
-          Previsualice el certificado de cada calibración, revísela (metrólogo) y descargue
-          el PDF. Todo es borrador: la emisión oficial corresponde a Metrocal.
+          Previsualice el certificado de cada calibración, apruebe la revisión (metrólogo) y
+          descargue el PDF. Todo es borrador: la emisión oficial corresponde a Metrocal.
         </p>
       </header>
 
       <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
-        <Card>
+        <Card className="h-fit">
           <CardHeader>
             <CardTitle className="text-base">Calibraciones</CardTitle>
             <CardDescription>
-              {relevant.length === 0
-                ? 'No hay calibraciones procesadas todavía.'
-                : 'Elija una para ver su certificado.'}
+              {sessionsData.isPending
+                ? 'Cargando…'
+                : relevant.length === 0
+                  ? 'No hay calibraciones procesadas todavía.'
+                  : 'Elija una para ver su certificado.'}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <ul className="space-y-1">
-              {relevant.map((item) => {
-                const status = SESSION_STATUS[item.status] ?? {
-                  label: item.status,
-                  variant: 'outline' as const,
-                };
-                const active = selected?.id === item.id;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(item.id)}
-                      className={
-                        'w-full rounded-md border p-2 text-left text-sm ' +
-                        (active ? 'border-primary bg-accent/40' : 'border-border hover:bg-accent/30')
-                      }
-                    >
-                      <span className="font-medium">{item.reference}</span>
-                      <span className="text-muted-foreground block text-xs">
-                        {item.client_name || 'sin cliente'}
-                      </span>
-                      <Badge variant={status.variant} className="mt-1">
-                        {status.label}
-                      </Badge>
-                    </button>
+            {sessionsData.isPending ? (
+              <div className="space-y-2">
+                {[1, 2, 3].map((row) => (
+                  <Skeleton key={row} className="h-16 w-full" />
+                ))}
+              </div>
+            ) : (
+              <ul className="space-y-1.5">
+                {relevant.map((item) => {
+                  const status = SESSION_STATUS[item.status] ?? {
+                    label: item.status,
+                    variant: 'outline' as const,
+                  };
+                  const active = selected?.id === item.id;
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(item.id)}
+                        className={
+                          'w-full rounded-md border p-2.5 text-left text-sm transition-colors ' +
+                          (active
+                            ? 'border-primary bg-accent/40'
+                            : 'border-border hover:bg-accent/30')
+                        }
+                      >
+                        <span className="font-medium">{item.reference}</span>
+                        <span className="text-muted-foreground block truncate text-xs">
+                          {item.client_name || 'sin cliente'}
+                        </span>
+                        <Badge variant={status.variant} className="mt-1.5">
+                          {status.label}
+                        </Badge>
+                      </button>
+                    </li>
+                  );
+                })}
+                {relevant.length === 0 ? (
+                  <li className="text-muted-foreground py-8 text-center text-sm">
+                    <FileBadge aria-hidden className="mx-auto mb-2 size-8 opacity-40" />
+                    Procese una calibración en «Calibraciones» para verla aquí.
                   </li>
-                );
-              })}
-            </ul>
+                ) : null}
+              </ul>
+            )}
           </CardContent>
         </Card>
 
@@ -121,8 +158,8 @@ function CertificatesPage() {
 
 /** Detalle del certificado de una sesión: previsualización, PDF y revisión. */
 function SessionCertificate({ session, canReview }: { session: Session; canReview: boolean }) {
-  const runs = useQuery(sessionRunsQuery(session.id)).data?.items ?? [];
-  const lastOk = runs.find((run) => run.status === 'ok');
+  const runs = useQuery(sessionRunsQuery(session.id));
+  const lastOk = (runs.data?.items ?? []).find((run) => run.status === 'ok');
   const definition = useQuery(definitionQuery(session.version_id)).data;
   const generatePDF = useGenerateCertificatePDF(lastOk?.id ?? '');
   const review = useReviewSession();
@@ -130,10 +167,29 @@ function SessionCertificate({ session, canReview }: { session: Session; canRevie
 
   const profiles = definition?.certificate_profiles ?? [];
   const effectiveProfile = profile || profiles[0]?.name || '';
-  const status = SESSION_STATUS[session.status] ?? { label: session.status, variant: 'outline' as const };
+  const status = SESSION_STATUS[session.status] ?? {
+    label: session.status,
+    variant: 'outline' as const,
+  };
+
+  const generate = () => {
+    const feedback = savingToast('Generando el PDF…');
+    generatePDF.mutate(effectiveProfile, {
+      onSuccess: () => feedback.success('PDF del certificado generado.'),
+      onError: (error) => feedback.error(error, 'No fue posible generar el PDF'),
+    });
+  };
+  const approve = () => {
+    const feedback = savingToast('Aprobando revisión…');
+    review.mutate(session.id, {
+      onSuccess: (reviewed) =>
+        feedback.success(`Revisión aprobada: ${reviewed.certificate_number}.`),
+      onError: (error) => feedback.error(error, 'No fue posible aprobar'),
+    });
+  };
 
   return (
-    <Card>
+    <Card className="animate-in fade-in duration-200">
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2 text-base">
           {session.reference}
@@ -149,31 +205,24 @@ function SessionCertificate({ session, canReview }: { session: Session; canRevie
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {!lastOk ? (
+        {runs.isPending ? (
+          <Skeleton className="h-24 w-full" />
+        ) : !lastOk ? (
           <p className="text-muted-foreground text-sm">
-            Esta calibración no tiene una ejecución correcta todavía: proceselá desde el
-            asistente («Calibraciones»).
+            Esta calibración no tiene una ejecución correcta todavía: procésela desde el
+            asistente («Calibraciones» → Continuar → Resultados).
           </p>
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="outline" asChild>
-                <a
-                  href={`/api/v1/runs/${lastOk.id}/certificate`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <FileText aria-hidden />
-                  Previsualizar (HTML)
-                </a>
-              </Button>
+              <PreviewDialog runId={lastOk.id} reference={session.reference} profile={effectiveProfile} />
               {profiles.length > 0 ? (
                 <>
                   <label className="text-sm" htmlFor="cert-page-profile">
                     <span className="text-muted-foreground mr-2 text-xs">Formato</span>
                     <select
                       id="cert-page-profile"
-                      className="border-input bg-background rounded-md border px-3 py-2 text-sm"
+                      className="border-input bg-background h-9 rounded-md border px-3 text-sm"
                       value={effectiveProfile}
                       onChange={(event) => setProfile(event.target.value)}
                     >
@@ -186,35 +235,28 @@ function SessionCertificate({ session, canReview }: { session: Session; canRevie
                   </label>
                   <Button
                     size="sm"
-                    onClick={() => {
-                      const feedback = savingToast('Generando el PDF…');
-                      generatePDF.mutate(effectiveProfile, {
-                        onSuccess: () => feedback.success('PDF del certificado generado.'),
-                        onError: (error) => feedback.error(error, 'No fue posible generar el PDF'),
-                      });
-                    }}
+                    onClick={generate}
                     disabled={generatePDF.isPending || !effectiveProfile}
                   >
+                    <FileText aria-hidden />
                     {generatePDF.isPending ? 'Generando…' : 'Generar PDF (borrador)'}
                   </Button>
                 </>
               ) : null}
             </div>
-            {generatePDF.isError ? (
-              <p className="text-destructive text-xs">{String(generatePDF.error)}</p>
-            ) : null}
             {generatePDF.data ? (
-              <p className="text-sm">
+              <p className="animate-in fade-in text-sm duration-200">
                 <a
-                  className="text-primary underline"
+                  className="text-primary inline-flex items-center gap-1 underline"
                   href={`/api/v1/certificate-drafts/${generatePDF.data.id}/pdf`}
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Descargar el PDF
+                  <Download aria-hidden className="size-3.5" /> Descargar el PDF
                 </a>{' '}
                 <span className="text-muted-foreground text-xs">
-                  sha256 {generatePDF.data.pdf_sha256.slice(0, 16)}…
+                  sha256 {generatePDF.data.pdf_sha256.slice(0, 16)}… · BORRADOR sin validez
+                  oficial
                 </span>
               </p>
             ) : null}
@@ -228,23 +270,30 @@ function SessionCertificate({ session, canReview }: { session: Session; canRevie
                 </p>
               ) : canReview ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      const feedback = savingToast('Aprobando revisión…');
-                      review.mutate(session.id, {
-                        onSuccess: (reviewed) =>
-                          feedback.success(`Revisión aprobada: ${reviewed.certificate_number}.`),
-                        onError: (error) => feedback.error(error, 'No fue posible aprobar'),
-                      });
-                    }}
-                    disabled={review.isPending}
-                  >
-                    {review.isPending ? 'Revisando…' : 'Aprobar revisión y asignar número'}
-                  </Button>
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button size="sm" disabled={review.isPending}>
+                        {review.isPending ? 'Aprobando…' : 'Aprobar revisión y asignar número'}
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogTitle>
+                        ¿Aprobar la revisión de {session.reference}?
+                      </AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Antes de aprobar, verifique los datos en la previsualización. La
+                        revisión se sella con su identidad en la bitácora y asigna el número
+                        de la serie anual; el documento sigue siendo borrador sin validez
+                        oficial.
+                      </AlertDialogDescription>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                        <AlertDialogAction onClick={approve}>Aprobar revisión</AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
                   <span className="text-muted-foreground text-xs">
-                    Antes de aprobar, verifique los datos en la previsualización. Sigue
-                    siendo borrador.
+                    Revisión del metrólogo: queda auditada y asigna numeración de serie.
                   </span>
                 </div>
               ) : (
@@ -252,9 +301,6 @@ function SessionCertificate({ session, canReview }: { session: Session; canRevie
                   Pendiente de revisión por el metrólogo.
                 </p>
               )}
-              {review.isError ? (
-                <p className="text-destructive mt-1 text-xs">{String(review.error)}</p>
-              ) : null}
             </div>
           </>
         )}
@@ -267,5 +313,40 @@ function SessionCertificate({ session, canReview }: { session: Session; canRevie
         </p>
       </CardContent>
     </Card>
+  );
+}
+
+/** Previsualización del certificado embebida en un modal (formato real). */
+function PreviewDialog({
+  runId,
+  reference,
+  profile,
+}: {
+  runId: string;
+  reference: string;
+  profile: string;
+}) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline">
+          <Eye aria-hidden /> Previsualizar
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="flex h-[85vh] max-w-4xl flex-col">
+        <DialogHeader>
+          <DialogTitle>Vista previa del certificado</DialogTitle>
+          <DialogDescription>
+            {reference} · borrador sin validez oficial. El PDF final puede variar ligeramente
+            en la paginación.
+          </DialogDescription>
+        </DialogHeader>
+        <iframe
+          src={`/api/v1/runs/${runId}/certificate${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`}
+          title={`Certificado (borrador) de ${reference}`}
+          className="bg-background min-h-0 w-full flex-1 rounded-md border"
+        />
+      </DialogContent>
+    </Dialog>
   );
 }

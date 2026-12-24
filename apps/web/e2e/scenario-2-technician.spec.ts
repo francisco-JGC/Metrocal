@@ -110,7 +110,7 @@ test('el técnico captura, recupera el borrador y procesa', async ({ page }) => 
   await page.goto('/calibrations');
   await expect(page.getByText(reference).first()).toBeVisible({ timeout: 20_000 });
   await page
-    .locator('li', { hasText: reference })
+    .locator('tr', { hasText: reference })
     .getByRole('link', { name: 'Continuar' })
     .click();
   await expect(page.getByText('Calibración paso a paso')).toBeVisible();

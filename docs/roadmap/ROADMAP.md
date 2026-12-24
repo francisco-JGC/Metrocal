@@ -625,6 +625,25 @@ Ejecutada el 24 de diciembre de 2026 (continuación del rediseño).
   aportar al dominio).
 - Verificación: 21/21 Playwright (58 s), lint 0, motor intacto.
 
+## Calibraciones y certificados con tratamiento profesional · **COMPLETADA**
+
+Ejecutada el 24 de diciembre de 2026 (cierre del rediseño del panel).
+
+- **Calibraciones** como tabla profesional (referencia, cliente·equipo, nº de
+  certificado, estado, acciones) con búsqueda, esqueletos y estados vacíos
+  guiados; **«Nueva calibración» en modal** con la lista de métodos
+  (calibrar / hoja de campo).
+- **Certificados**: **previsualización del certificado con formato real
+  embebida en modal** (iframe del HTML del perfil elegido — el endpoint ya
+  soportaba `?profile=`); descarga del PDF con icono y hash; **aprobación de
+  revisión con confirmación** que explica la consecuencia (identidad sellada,
+  número de serie, sigue siendo borrador); toasts en todas las acciones.
+- Cabeceras de seguridad ajustadas a propósito para permitir el embebido
+  PROPIO y seguir bloqueando el externo: `X-Frame-Options: SAMEORIGIN` y
+  `CSP frame-ancestors 'self'; style-src 'unsafe-inline'` (el certificado
+  lleva su hoja embebida); prueba de cabeceras actualizada; gateway igual.
+- Verificación: 21/21 Playwright (53 s), lint 0, motor intacto.
+
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 
 Pendiente: pantallas de los módulos empresariales, formularios dinámicos,
