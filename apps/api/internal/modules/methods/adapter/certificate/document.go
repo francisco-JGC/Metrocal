@@ -207,8 +207,26 @@ func firstArrayNumber(value domain.EngineValue, found bool) (float64, bool) {
 // regla del original: si la primera repetición/posición es 0 → "No aplica".
 func resultsReal(run domain.Run, block domain.CertificateBlock, decim int32) ResultsTable {
 	first, last := 21, 31
+	// El libro tiene DOS mecanismos para la tabla en la segunda unidad:
+	// con el equipo en lb, kU(E)!36-46 la calcula (lb→kg o lb→g); con el
+	// equipo en kg o g, la hoja de impresión convierte la tabla principal
+	// con CONVERT(x, unidad, "lbm"). `factor` reproduce esa conversión de
+	// presentación; las combinaciones que el libro deja vacías (p. ej.
+	// g→kg) quedan vacías también aquí.
+	factor := 1.0
+	scaleUnit := strings.ToLower(strings.TrimSpace(textOf(lookup(run, "UnidadEscala"))))
+	conversionUnit := strings.ToLower(strings.TrimSpace(textOf(lookup(run, "c_ku_e_w34"))))
 	if block.Rows == "secundaria" {
-		first, last = 36, 46
+		switch {
+		case scaleUnit == "lb":
+			first, last = 36, 46
+		case conversionUnit == "lb" && scaleUnit == "kg":
+			factor = 1 / 0.45359237
+		case conversionUnit == "lb" && scaleUnit == "g":
+			factor = 1 / 453.59237
+		default:
+			first, last = 36, 46
+		}
 	}
 	valueDecimals := int(decim)
 	if block.ValueDecimalsOffset != nil {
@@ -234,10 +252,15 @@ func resultsReal(run domain.Run, block domain.CertificateBlock, decim int32) Res
 		if !okIndication {
 			continue
 		}
+		indication *= factor
 		mass, _ := cellNumber("t", row)
+		mass *= factor
 		pointError, _ := cellNumber("v", row)
+		pointError *= factor
 		uncertainty, okU := cellNumber("x", row)
+		uncertainty *= factor
 		cmc, okCMC := cellNumber("y", row)
+		cmc *= factor
 		reported, okReported := reportedUncertainty(uncertainty, okU, cmc, okCMC)
 		uncertaintyText := "—"
 		if okReported {
@@ -257,14 +280,15 @@ func resultsReal(run domain.Run, block domain.CertificateBlock, decim int32) Res
 	// original: primera lectura en 0 → la prueba no aplica. Se imprimen con
 	// los decimales de la última incertidumbre, como el certificado real.
 	table.Repeatability = singleTestValue(
-		run, "u_rep", "repetibilidad__indicacion", lastUncertaintyDecimals)
+		run, "u_rep", "repetibilidad__indicacion", lastUncertaintyDecimals, factor)
 	table.Eccentricity = singleTestValue(
-		run, "c_calibracion_c52", "excentricidad__indicacion", lastUncertaintyDecimals)
+		run, "c_calibracion_c52", "excentricidad__indicacion", lastUncertaintyDecimals, factor)
 	return table
 }
 
-// singleTestValue imprime u_rep o la desviación máxima de excentricidad.
-func singleTestValue(run domain.Run, key, firstReadingKey string, decimals int) string {
+// singleTestValue imprime u_rep o la desviación máxima de excentricidad,
+// convertida a la segunda unidad cuando aplica (H46/J46 del original).
+func singleTestValue(run domain.Run, key, firstReadingKey string, decimals int, factor float64) string {
 	if first, ok := firstArrayNumber(run.Inputs[firstReadingKey],
 		run.Inputs[firstReadingKey].Kind != ""); ok && first == 0 {
 		return "No aplica (N/A)"
@@ -273,7 +297,7 @@ func singleTestValue(run domain.Run, key, firstReadingKey string, decimals int) 
 	if !ok {
 		return "—"
 	}
-	return formatSI(value, decimals)
+	return formatSI(value*factor, decimals)
 }
 
 // lookupIntermediate busca primero en intermedios (la zona de resultados del

@@ -707,6 +707,50 @@ anterior (refdb) y las pantallas de referencia.
 - Verificación: 21/21 Playwright, Go `ok`, `make lint` 0, 50 semillas
   re-ejecutadas (49 sin diferencias, 1 = D-0009).
 
+## Tabla en la segunda unidad: investigación y arreglo · **COMPLETADA**
+
+Ejecutada el 24 de diciembre de 2026, contra el Excel original.
+
+- **La ingeniería inversa queda absuelta**: kU(E)!36-46 está traducida
+  idéntica al original — esas filas solo calculan con el equipo en lb.
+- **El fallo era de presentación nuestra**: para equipo en kg o g, el libro
+  convierte la tabla principal en la hoja de impresión con
+  `CONVERT(x, unidad, "lbm")`; el certificado ahora replica esa conversión
+  (document.go `resultsReal`, factor 1/0.45359237 ó 1/453.59237), incluidas
+  repetibilidad y excentricidad (H46/J46). Las combinaciones que el libro
+  deja vacías (p. ej. g→kg) quedan vacías también.
+- Verificado con el servicio real 0800 (kg→lb): tabla 22,05…220,46 lb con
+  U convertida, en el HTML y en la página 2 del PDF. Prueba unitaria
+  `TestResultsRealSecondaryConversion`.
+- Dos hallazgos registrados: **D-0010** (las hojas lb&kg/kg&lb imprimen para
+  el punto 0 la U del punto 1) y **D-0011** (el ERP no aplica el piso CMC a
+  la tabla convertida; nuestro borrador sí, documentado como decisión
+  provisional conservadora).
+- Verificación: Go ok, lint 0, 21/21 Playwright, 50 semillas sin cambios.
+
+## Formato del PDF verificado contra los .hbs del ERP · **COMPLETADA**
+
+Ejecutada el 24 de diciembre de 2026. Análisis exhaustivo (confidencial) en
+`references/analisis/B01-CERTIFICADO-HBS.md`: mecánica de puppeteer (carta,
+márgenes 2/1/0.4/0.4 in, cabecera = membrete ± acreditado, pie con notas,
+dirección y versión documental, cifrado qpdf), cuerpo del b-01.hbs (flex,
+anchos, rowspan fijo 11, paginación con <br> manuales), layout con firma y
+sello.
+
+- **Alineado en nuestro borrador**: caption dentro de la retícula y
+  centrado, bordes `#dddddd`, anchos 12 %/20 %, condiciones ambientales a
+  dos columnas, pie con «Identificación del certificado» (pág. 1 del
+  original → pie repetido aquí) y la versión documental
+  `v3 Ap NI-MCPR-20 v1 2024-07-01`.
+- **Divergencias deliberadas documentadas**: membrete/firma/sello/dirección
+  y cifrado qpdf reservados a la emisión oficial de Metrocal; paginación
+  natural en vez de los `<br>` manuales; rowspan real en vez del 11 fijo.
+- **Pendiente señalado**: columna «Próx. Calibr.» de la tabla de patrones
+  debe salir del catálogo `method_pattern` (hoy imprime la fecha de
+  calibración del BD Patron); requiere unir el catálogo al renderizador.
+- Verificación: lint 0, pruebas Go ok, 21/21 Playwright, PDF real del
+  servicio 0800 comprobado página a página.
+
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 
 Pendiente: pantallas de los módulos empresariales, formularios dinámicos,

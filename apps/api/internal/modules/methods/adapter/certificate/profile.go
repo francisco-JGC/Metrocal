@@ -27,7 +27,11 @@ type ProfileData struct {
 	Engine     string
 	Status     string
 	Accredited bool
-	Blocks     []RenderedBlock
+	// Identificación del certificado (número asignado o provisional): el
+	// original la imprime al pie de la primera página; aquí, en el pie
+	// repetido de todas.
+	CertificateID string
+	Blocks        []RenderedBlock
 }
 
 // RenderedBlock es un bloque de presentacion ya evaluado.
@@ -150,6 +154,10 @@ func BuildProfile(
 	// que cambia la nota del pie y nunca la hoja del certificado.
 	if session != nil && session.Details["Acreditado"] == "Sí" {
 		data.Accredited = true
+	}
+	data.CertificateID = "PROVISIONAL-" + run.ID[:8]
+	if session != nil && session.CertificateNumber != "" {
+		data.CertificateID = session.CertificateNumber
 	}
 
 	decim := resolutionDecimals(run)
@@ -292,7 +300,11 @@ var profileTemplate = template.Must(template.New("certificate-profile").Parse(`<
     </div>
     {{end}}
     <div style="border-top:1px solid #b91c1c; padding-top:3px; color:#7f1d1d; text-align:center;">
-    <div>{{.Banner}} — {{.Warning}}</div>
+    <div style="display:flex; justify-content:space-between; gap:10px;">
+      <span>Identificación del certificado: <b>{{.CertificateID}}</b></span>
+      <span>{{.Banner}} — {{.Warning}}</span>
+      <span>v3 Ap NI-MCPR-20 v1 2024-07-01</span>
+    </div>
     <div>Generado por la plataforma Metrocal (motor {{.Engine}}). La emisión oficial, numeración,
       firma y sello corresponden a Metrocal. ·
       Pág. <span class="pageNumber"></span> de <span class="totalPages"></span></div>
@@ -317,18 +329,25 @@ var profileTemplate = template.Must(template.New("certificate-profile").Parse(`<
   .identification td { padding: 1.5px 4px; vertical-align: top; font-size: 10pt; border: 0; }
   .identification td.label { font-weight: 600; width: 38%; }
   .section-title { font-weight: 700; font-size: 10.5pt; margin: 14px 0 4px; }
-  .table-title { caption-side: top; text-align: left; font-size: 9.5pt; color: #333;
-    padding-bottom: 3px; }
+  /* La tabla del original: caption con borde dentro de la retícula, bordes
+     #dddddd y celdas centradas (b-01.hbs de la referencia). */
+  .table-title { caption-side: top; text-align: center; font-size: 9.5pt; color: #111;
+    border: 1px solid #dddddd; border-bottom: 0; padding: 2px 4px; }
   table.results { width: 100%; border-collapse: collapse; }
-  table.results th, table.results td { border: 1px solid #333; padding: 3px 5px;
+  table.results th, table.results td { border: 1px solid #dddddd; padding: 3px 5px;
     font-size: 9.5pt; text-align: center; }
-  table.results th { background: #f3f4f6; font-weight: 600; }
+  table.results th { font-weight: 600; }
+  table.results th.first { width: 12%; }
+  table.results th.uncertainty { width: 20%; }
   table.results td.single { vertical-align: middle; }
   td.value { font-variant-numeric: tabular-nums; }
   table.patterns { width: 100%; border-collapse: collapse; }
-  table.patterns th, table.patterns td { border: 1px solid #333; padding: 3px 5px;
+  table.patterns th, table.patterns td { border: 1px solid #dddddd; padding: 3px 5px;
     font-size: 9.5pt; text-align: left; }
   table.patterns th { background: #ddd; font-weight: 600; }
+  /* Dos columnas como el original: temperatura a la izquierda, humedad a
+     la derecha. */
+  .environment { display: flex; justify-content: space-between; gap: 24px; }
   .environment p { margin: 2px 0; }
   .legal { text-align: justify; font-size: 9.5pt; margin: 2px 0; }
   .observations p { margin: 2px 0; font-size: 9.5pt; text-align: justify; }
@@ -361,9 +380,9 @@ var profileTemplate = template.Must(template.New("certificate-profile").Parse(`<
       <table class="results">
         <caption class="table-title">{{if .Title}}{{.Title}}{{else}}Tabla de resultados de calibración{{end}}{{with .Results}}{{if .Unit}} ({{.Unit}}){{end}}{{end}}</caption>
         <thead><tr>
-          <th>Masa de referencia</th><th>Indicación del equipo</th><th>Error</th>
+          <th class="first">Masa de referencia</th><th>Indicación del equipo</th><th>Error</th>
           <th>Repetibilidad</th><th>Excentricidad máxima</th>
-          <th>Incertidumbre expandida k=2</th>
+          <th class="uncertainty">Incertidumbre expandida k=2</th>
         </tr></thead>
         <tbody>
         {{with .Results}}

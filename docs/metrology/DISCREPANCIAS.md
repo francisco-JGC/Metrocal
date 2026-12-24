@@ -45,6 +45,8 @@ Resumen sin detalle técnico:
 | D-0007 | Búsquedas aproximadas sin acceso a los valores de la tabla | abierta |
 | D-0008 | 1 092 celdas que solo reflejan otra celda | informativa |
 | D-0009 | Servicio sin prueba de excentricidad: Excel certifica omitiendo la contribución; el motor falla ruidosamente | abierta |
+| D-0010 | Hojas lb&kg/kg&lb: la columna U impresa del punto 0 lee la U del punto 1 (L31→X22); +ONA_kg sí alinea (L31→X21) | abierta |
+| D-0011 | Tabla en la segunda unidad: el ERP imprime la U convertida sin el piso de la CMC; nuestro borrador la eleva igual que la principal | abierta |
 
 Ninguna se ha corregido. Las 29 preguntas asociadas están en
 `docs/metrology/NI-MCIT-B-01/METROLOGICAL_QUESTIONS.md`.

@@ -54,3 +54,50 @@ func TestBuildProfileAccreditationAndSecondaryTable(t *testing.T) {
 		t.Fatalf("el pie no debe llevar la nota cuando el servicio no es acreditado")
 	}
 }
+
+// Tabla en la segunda unidad: con el equipo en kg y conversión pedida en lb,
+// el libro convierte la tabla principal con CONVERT(x,"kg","lbm") en la hoja
+// de impresión. Aquí la misma conversión, también de presentación.
+func TestResultsRealSecondaryConversion(t *testing.T) {
+	number := func(value float64) domain.EngineValue {
+		return domain.EngineValue{Kind: "number", Value: value}
+	}
+	run := domain.Run{
+		Inputs: map[string]domain.EngineValue{
+			"UnidadEscala":              {Kind: "text", Value: "kg"},
+			"c_ku_e_w34":                {Kind: "text", Value: "lb"},
+			"repetibilidad__indicacion": {Kind: "array", Value: []any{map[string]any{"kind": "number", "value": 10.0}}},
+			"excentricidad__indicacion": {Kind: "array", Value: []any{map[string]any{"kind": "number", "value": 10.0}}},
+		},
+		Intermediate: map[string]domain.EngineValue{
+			"c_calibracion_c16": number(0.01),
+			"c_ku_e_t21":        number(10),
+			"c_ku_e_u21":        number(10),
+			"c_ku_e_v21":        number(0),
+			"c_ku_e_x21":        number(0.013),
+			"c_ku_e_y21":        number(0.0001),
+			"u_rep":             number(0.02),
+			"c_calibracion_c52": number(0.04),
+		},
+	}
+	table := resultsReal(run, domain.CertificateBlock{Rows: "secundaria"}, 2)
+	if len(table.Rows) != 1 {
+		t.Fatalf("la tabla convertida debe tener 1 fila, tiene %d", len(table.Rows))
+	}
+	// 10 kg → 22,05 lb con los decimales del bloque (decim=2).
+	if table.Rows[0].Mass != "22,05" {
+		t.Fatalf("masa convertida: %q", table.Rows[0].Mass)
+	}
+	if table.Unit != "lb" {
+		t.Fatalf("la tabla convertida se expresa en lb, no %q", table.Unit)
+	}
+
+	// Con el equipo en g y conversión a kg, el libro deja la tabla vacía
+	// (kU(E)!36-46 exige equipo en lb): aquí igual, jamás se inventa.
+	run.Inputs["UnidadEscala"] = domain.EngineValue{Kind: "text", Value: "g"}
+	run.Inputs["c_ku_e_w34"] = domain.EngineValue{Kind: "text", Value: "kg"}
+	empty := resultsReal(run, domain.CertificateBlock{Rows: "secundaria"}, 2)
+	if len(empty.Rows) != 0 {
+		t.Fatalf("g→kg debe quedar vacía como en el libro, tiene %d filas", len(empty.Rows))
+	}
+}
