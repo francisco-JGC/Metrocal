@@ -170,6 +170,15 @@ api-lint: ## Vet y formato del backend
 # Ingeniería inversa (Python)
 # ---------------------------------------------------------------------------
 
+.PHONY: seeds-extract
+seeds-extract: ## Extrae semillas de los libros llenados en references/seeds/excels
+	docker run --rm -v "$(ROOT)":/r -w /r/tools/reverse-engineering $(UV_IMAGE) sh -c \
+	  "uv run python -m metrocal_re.pipeline.extract_case /r/references/seeds/excels/*.xlsx --out /r/references/seeds"
+
+.PHONY: seeds-check
+seeds-check: ## Regresión por semillas contra la versión piloto (SEED_VERSION para otra)
+	python3 scripts/seed-regression.py --version $(or $(SEED_VERSION),fase2c-v1)
+
 .PHONY: re-test
 re-test: ## Pruebas de las herramientas de ingeniería inversa
 	$(PY_RUN) "uv run pytest"

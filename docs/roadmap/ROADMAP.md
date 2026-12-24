@@ -655,6 +655,26 @@ Ejecutada el 24 de diciembre de 2026 (cierre del rediseño del panel).
   acreditado?» — igual que `creditable` en producción. Cubierta por prueba
   unitaria (`profile_test.go`) y verificada en un PDF real.
 
+## Banco de semillas de servicios históricos · **INFRAESTRUCTURA LISTA**
+
+Preparado el 24 de diciembre de 2026, a la espera de los libros reales.
+
+- **Extractor** `metrocal_re.pipeline.extract_case`: libro llenado → semilla
+  JSON con las entradas del método (vacío = ausente, tipos inesperados
+  detienen; mapa variable→celda tomado de una exportación de la plataforma).
+- **Regresión por semillas** `scripts/seed-regression.py`: cada semilla se
+  ejecuta contra una versión (compara con línea base, la crea si falta) o
+  contra varias (mide el efecto de un cambio de regla). Igualdad exacta;
+  colas de ausentes recortadas al comparar.
+- Atajos: `make seeds-extract` y `make seeds-check` (`SEED_VERSION=`).
+- Validación: ida y vuelta 29/29 entradas; la semilla extraída reproduce las
+  376 variables calculadas del caso-01 sin diferencias. Hallazgo registrado:
+  los `.xlsx` de `excel-reference/` son plantillas (el AppleScript cierra sin
+  guardar); la referencia Excel real son los TSV/`expected.json`.
+- Confidencialidad: semillas y líneas base en `references/seeds/` (gitignore);
+  procedimiento versionado en `docs/validation/SEEDS.md`.
+- **Pendiente**: los Excel reales del usuario en `references/seeds/excels/`.
+
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 
 Pendiente: pantallas de los módulos empresariales, formularios dinámicos,
