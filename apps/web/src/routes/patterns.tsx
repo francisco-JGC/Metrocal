@@ -37,10 +37,12 @@ import {
 import { definitionQuery, methodsQuery, versionsQuery } from '@/features/methods/api/methods.queries';
 import {
   patternsQuery,
+  useCreateAmbientPattern,
   useCreateCalculablePattern,
   useCreatePattern,
   useSetPatternStatus,
   useUpdatePattern,
+  type AmbientPatternBody,
   type CalculablePatternBody,
   type Pattern,
   type PatternBody,
@@ -100,6 +102,7 @@ function PatternsPage() {
           {session.canConfigure ? (
             <>
               <CalculableMassDialog methodCode={effectiveMethod} />
+              <AmbientPatternDialog methodCode={effectiveMethod} />
               <PatternDialog methodCode={effectiveMethod} />
             </>
           ) : null}
@@ -523,6 +526,145 @@ function CalculableMassDialog({ methodCode }: { methodCode: string }) {
             </Button>
           </>
         )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const EMPTY_AMBIENT: AmbientPatternBody = {
+  code: '',
+  brand: '',
+  t_max: 0,
+  t_resolution: 0,
+  rh_resolution: 0,
+  t_accuracy: 0,
+  rh_accuracy: 0,
+  t_uncertainty: 0,
+  rh_uncertainty: 0,
+  calibration_date: '',
+  equipment: 'Termo higrómetro',
+  traceability: '',
+  certificate: '',
+  usage_type: 'campo',
+  next_calibration: '',
+};
+
+const AMBIENT_NUMBER_FIELDS = [
+  ['t_max', 't máx (°C)'],
+  ['t_resolution', 'Resolución t (°C)'],
+  ['rh_resolution', 'Resolución HR (%)'],
+  ['t_accuracy', 'Exactitud ± t (°C)'],
+  ['rh_accuracy', 'Exactitud ± HR (%)'],
+  ['t_uncertainty', 'Incertidumbre t del certificado (°C)'],
+  ['rh_uncertainty', 'Incertidumbre HR del certificado (%)'],
+] as const;
+
+/**
+ * Alta de equipo ambiental calculable: entra a la tabla del método (las
+ * incertidumbres del certificado alimentan General!I9/I14) y al catálogo
+ * compartido entre métodos. El libro solo admitía cinco equipos y se
+ * mantenía sobrescribiendo filas; aquí el catálogo crece.
+ */
+function AmbientPatternDialog({ methodCode }: { methodCode: string }) {
+  const [open, setOpen] = useState(false);
+  const [body, setBody] = useState<AmbientPatternBody>(EMPTY_AMBIENT);
+  const [numbers, setNumbers] = useState<Record<string, string>>({});
+  const versions = useQuery(versionsQuery(methodCode)).data?.items ?? [];
+  const [versionChoice, setVersionChoice] = useState('');
+  const versionId = versionChoice || versions[versions.length - 1]?.id || '';
+  const create = useCreateAmbientPattern(versionId);
+
+  const save = () => {
+    const feedback = savingToast('Guardando el equipo…');
+    const payload = { ...body } as AmbientPatternBody & Record<string, unknown>;
+    for (const [key] of AMBIENT_NUMBER_FIELDS) payload[key] = Number(numbers[key] ?? '');
+    create.mutate(payload, {
+      onSuccess: () => {
+        feedback.success('Equipo ambiental dado de alta: listo para calcular.');
+        setOpen(false);
+        setBody(EMPTY_AMBIENT);
+        setNumbers({});
+      },
+      onError: (error) => feedback.error(error, 'No fue posible dar de alta el equipo'),
+    });
+  };
+
+  const text = (key: keyof AmbientPatternBody, label: string, type = 'text') => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`amb-${key}`}>{label}</Label>
+      <Input
+        id={`amb-${key}`}
+        type={type}
+        value={String(body[key])}
+        onChange={(event) => setBody((held) => ({ ...held, [key]: event.target.value }))}
+      />
+    </div>
+  );
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline">
+          <Plus aria-hidden /> Nuevo equipo ambiental
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Nuevo equipo ambiental calculable</DialogTitle>
+          <DialogDescription>
+            Termohigrómetro o barómetro con los valores de su certificado: las incertidumbres
+            alimentan el cálculo de las condiciones ambientales. Queda en el catálogo
+            compartido entre métodos.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="amb-version">Versión del método</Label>
+            <select
+              id="amb-version"
+              className="border-input bg-background h-10 w-full rounded-md border px-3 text-sm"
+              value={versionId}
+              onChange={(event) => setVersionChoice(event.target.value)}
+            >
+              {versions.map((version) => (
+                <option key={version.id} value={version.id}>
+                  {version.label} · {version.status}
+                </option>
+              ))}
+            </select>
+          </div>
+          {text('code', 'Código')}
+          {text('brand', 'Marca')}
+          {text('equipment', 'Equipo (tipo)')}
+          {text('calibration_date', 'Fecha de calibración', 'date')}
+          {AMBIENT_NUMBER_FIELDS.map(([key, label]) => (
+            <div key={key} className="space-y-1.5">
+              <Label htmlFor={`amb-${key}`}>{label}</Label>
+              <Input
+                id={`amb-${key}`}
+                inputMode="decimal"
+                value={numbers[key] ?? ''}
+                onChange={(event) =>
+                  setNumbers((held) => ({ ...held, [key]: event.target.value }))
+                }
+              />
+            </div>
+          ))}
+          {text('next_calibration', 'Próxima calibración', 'date')}
+          {text('certificate', 'Certificado')}
+          <div className="sm:col-span-2">{text('traceability', 'Trazabilidad')}</div>
+        </div>
+        <Button
+          onClick={save}
+          disabled={
+            create.isPending ||
+            body.code.trim() === '' ||
+            (numbers['t_uncertainty'] ?? '') === '' ||
+            (numbers['rh_uncertainty'] ?? '') === ''
+          }
+        >
+          {create.isPending ? 'Guardando…' : 'Dar de alta'}
+        </Button>
       </DialogContent>
     </Dialog>
   );

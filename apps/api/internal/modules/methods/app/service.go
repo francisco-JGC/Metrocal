@@ -512,6 +512,77 @@ func (s *Service) DeleteBlock(ctx context.Context, versionID, name string) error
 }
 
 // UpsertReferenceTable guarda una tabla de referencia.
+// RegisterAmbientPattern da de alta un equipo de medición ambiental
+// calculable: fila en `rng_bd_patron_c6_l10` (el libro solo admitía cinco y
+// se mantenía sobrescribiendo filas; aquí el catálogo crece) más la ficha en
+// el catálogo compartido entre métodos ('all'), todo auditado.
+func (s *Service) RegisterAmbientPattern(
+	ctx context.Context, versionID string, input domain.AmbientPatternInput,
+) error {
+	if err := s.requireEditable(ctx, versionID); err != nil {
+		return err
+	}
+	definition, err := s.GetDefinition(ctx, versionID)
+	if err != nil {
+		return err
+	}
+	var ambient *domain.ReferenceTable
+	for index := range definition.ReferenceTables {
+		if definition.ReferenceTables[index].Name == "rng_bd_patron_c6_l10" {
+			ambient = &definition.ReferenceTables[index]
+			break
+		}
+	}
+	if ambient == nil {
+		return fmt.Errorf("%w: la versión no tiene la tabla de equipos ambientales "+
+			"(rng_bd_patron_c6_l10)", domain.ErrInvalidPattern)
+	}
+	for _, row := range ambient.Rows {
+		if len(row) > 0 {
+			if code, ok := row[0].(string); ok && strings.TrimSpace(code) == strings.TrimSpace(input.Code) {
+				return fmt.Errorf("%w: el código «%s» ya existe en la tabla ambiental",
+					domain.ErrInvalidPattern, input.Code)
+			}
+		}
+	}
+	row, err := domain.BuildAmbientPatternRow(input)
+	if err != nil {
+		return err
+	}
+	equipment := strings.TrimSpace(input.Equipment)
+	if equipment == "" {
+		equipment = "Termo higrómetro"
+	}
+	updated := *ambient
+	updated.Rows = append(append([][]any{}, ambient.Rows...), row)
+	return s.atomic(ctx, func(ctx context.Context) error {
+		if _, err := s.repository.UpsertReferenceTable(ctx, versionID, updated); err != nil {
+			return err
+		}
+		if s.patterns == nil {
+			return fmt.Errorf("el catálogo de patrones no está disponible")
+		}
+		// Compartido entre métodos, como en el sistema de referencia.
+		if err := s.patterns.CreateEntry(ctx, domain.CatalogEntry{
+			MethodCode:      "all",
+			Equipment:       equipment,
+			Code:            input.Code,
+			Brand:           input.Brand,
+			Traceability:    input.Traceability,
+			Certificate:     input.Certificate,
+			UsageType:       input.UsageType,
+			NextCalibration: input.NextCalibration,
+		}); err != nil {
+			return err
+		}
+		return s.audit(ctx, "pattern_ambient.create", "reference_table",
+			versionID+"/rng_bd_patron_c6_l10/"+input.Code, map[string]any{
+				"version_id": versionID,
+				"input":      input,
+			})
+	})
+}
+
 // RegisterCalculablePattern da de alta una masa patrón CALCULABLE: deriva
 // los valores metrológicos con las fórmulas extraídas de BD Patron, añade la
 // fila a `tblbd_patronmasa` de la versión (editable) y registra la ficha en

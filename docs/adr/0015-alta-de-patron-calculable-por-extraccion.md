@@ -42,3 +42,14 @@ degradar en silencio sí esconde errores.
 - La regla de derivación queda **pendiente de ratificación por Metrocal**
   (P-31): si el laboratorio decide otra cosa, la función es el único punto a
   tocar y la bitácora distingue lo tecleado de lo derivado.
+
+## Ampliación (mismo día): equipos ambientales
+
+La misma decisión aplica a los termohigrómetros/barómetros
+(`rng_bd_patron_c6_l10`, cuyas columnas 8 y 9 alimentan `General!I9/I14`):
+`POST /v1/versions/{id}/ambient-patterns` añade la fila (sin derivaciones:
+todos los valores vienen del certificado del equipo) y la ficha entra al
+catálogo compartido entre métodos (`method_code='all'`), como en el sistema
+de referencia. Hallazgo documental: el rango físico del libro solo admite
+CINCO equipos y el laboratorio lo mantenía sobrescribiendo filas (NI-MCPPT-03
+fue reemplazado por el 06); la plataforma elimina ese límite.

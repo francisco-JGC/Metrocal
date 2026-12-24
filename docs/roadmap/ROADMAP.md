@@ -810,6 +810,12 @@ Ejecutada el 24 de diciembre de 2026, con luz verde explícita del usuario.
   clase/nominal/material desde las tablas del método y selector de versión.
 - Verificación: prueba dorada + duplicado 422 + técnico 403 + 50 semillas
   sin deriva + Playwright 21/21 + lint 0.
+- **Ampliado a equipos ambientales** (`/ambient-patterns`): fila en
+  `rng_bd_patron_c6_l10` + ficha en el catálogo compartido ('all');
+  verificado de punta a punta (NI-MCPPT-09: el motor resuelve I9=0.3 e
+  I14=1.3; duplicado 422; alta por interfaz con NI-MCPPT-10). Hallazgo: el
+  libro solo admite 5 equipos ambientales y se mantenía sobrescribiendo
+  filas (el 03 fue reemplazado por el 06); la plataforma crece sin límite.
 
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 

@@ -50,6 +50,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Get("/{id}/variables/{key}/impact", h.impact)
 		r.Put("/{id}/reference-tables", h.upsertTable)
 		r.Post("/{id}/calculable-patterns", h.createCalculablePattern)
+		r.Post("/{id}/ambient-patterns", h.createAmbientPattern)
 		r.Put("/{id}/blocks", h.upsertBlock)
 		r.Delete("/{id}/blocks/{name}", h.deleteBlock)
 		r.Post("/{id}/preview", h.previewFormula)
@@ -423,6 +424,19 @@ func (h *Handler) createCalculablePattern(w http.ResponseWriter, r *http.Request
 		"code":    input.Code,
 		"derived": derived,
 	})
+}
+
+// createAmbientPattern da de alta un equipo ambiental calculable.
+func (h *Handler) createAmbientPattern(w http.ResponseWriter, r *http.Request) {
+	var input domain.AmbientPatternInput
+	if !decode(w, r, &input) {
+		return
+	}
+	if err := h.service.RegisterAmbientPattern(r.Context(), chi.URLParam(r, "id"), input); err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusCreated, map[string]any{"code": input.Code})
 }
 
 func (h *Handler) upsertTable(w http.ResponseWriter, r *http.Request) {

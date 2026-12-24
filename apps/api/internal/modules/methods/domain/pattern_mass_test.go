@@ -68,3 +68,26 @@ func TestDeriveMassPatternGolden(t *testing.T) {
 		}
 	}
 }
+
+// El alta ambiental reproduce el orden exacto del rango BD Patron!C6:L10.
+func TestBuildAmbientPatternRow(t *testing.T) {
+	row, err := BuildAmbientPatternRow(AmbientPatternInput{
+		Code: "NI-MCPPT-09", Brand: "Fluke 971", TMax: 60,
+		TResolution: 0.1, RHResolution: 0.1, TAccuracy: 0.5, RHAccuracy: 2.5,
+		TUncertainty: 0.3, RHUncertainty: 1.3, CalibrationDate: "2026-11-23",
+	})
+	if err != nil {
+		t.Fatalf("alta válida rechazada: %v", err)
+	}
+	if len(row) != 10 || row[0] != "NI-MCPPT-09" || row[7] != 0.3 || row[8] != 1.3 {
+		t.Fatalf("fila inesperada: %v", row)
+	}
+	if row[9] != "2026-11-23T00:00:00" {
+		t.Fatalf("fecha: %v", row[9])
+	}
+	if _, err := BuildAmbientPatternRow(AmbientPatternInput{
+		Code: "X", TUncertainty: 0, RHUncertainty: 1,
+	}); !errors.Is(err, ErrInvalidPattern) {
+		t.Fatalf("incertidumbre cero debía rechazarse, err=%v", err)
+	}
+}

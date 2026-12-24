@@ -122,3 +122,38 @@ export function useCreateCalculablePattern(versionId: string) {
     },
   });
 }
+
+/** Alta de equipo ambiental calculable (termohigrómetro/barómetro): las diez
+ * columnas del rango de BD Patron más la ficha de catálogo compartido. */
+export interface AmbientPatternBody {
+  code: string;
+  brand: string;
+  t_max: number;
+  t_resolution: number;
+  rh_resolution: number;
+  t_accuracy: number;
+  rh_accuracy: number;
+  t_uncertainty: number;
+  rh_uncertainty: number;
+  calibration_date: string;
+  equipment: string;
+  traceability: string;
+  certificate: string;
+  usage_type: string;
+  next_calibration: string;
+}
+
+export function useCreateAmbientPattern(versionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AmbientPatternBody) =>
+      apiRequest<{ code: string }>(`/v1/versions/${versionId}/ambient-patterns`, {
+        method: 'POST',
+        body,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['methods'] });
+      void queryClient.invalidateQueries({ queryKey: ['versions', versionId] });
+    },
+  });
+}
