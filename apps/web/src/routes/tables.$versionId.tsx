@@ -13,6 +13,7 @@ import {
 } from '@/features/methods/api/methods.queries';
 import { TABLE_COLUMNS, tableColumnLabel } from '@/features/methods/semantics.gen';
 import { useSession } from '@/features/auth/hooks/use-session';
+import { savingToast } from '@/lib/feedback';
 import type { ReferenceTable } from '@/features/methods/api/types';
 
 export const Route = createFileRoute('/tables/$versionId')({
@@ -193,6 +194,7 @@ function TablesPage() {
 
   const save = (target: ReferenceTable) => {
     setSaved('');
+    const feedback = savingToast('Guardando tabla…');
     upsert.mutate(
       {
         ...target,
@@ -201,9 +203,11 @@ function TablesPage() {
       },
       {
         onSuccess: () => {
+          feedback.success(`Tabla ${target.name} guardada.`);
           setSaved(target.name);
           setLoadedFor('');
         },
+        onError: (error) => feedback.error(error),
       },
     );
   };

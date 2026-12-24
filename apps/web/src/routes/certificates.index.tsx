@@ -14,6 +14,7 @@ import {
 } from '@/features/methods/api/methods.queries';
 import { useSession } from '@/features/auth/hooks/use-session';
 import { SESSION_STATUS } from './calibrations';
+import { savingToast } from '@/lib/feedback';
 import type { Session } from '@/features/methods/api/types';
 
 interface CertificatesSearch {
@@ -185,7 +186,13 @@ function SessionCertificate({ session, canReview }: { session: Session; canRevie
                   </label>
                   <Button
                     size="sm"
-                    onClick={() => generatePDF.mutate(effectiveProfile)}
+                    onClick={() => {
+                      const feedback = savingToast('Generando el PDF…');
+                      generatePDF.mutate(effectiveProfile, {
+                        onSuccess: () => feedback.success('PDF del certificado generado.'),
+                        onError: (error) => feedback.error(error, 'No fue posible generar el PDF'),
+                      });
+                    }}
                     disabled={generatePDF.isPending || !effectiveProfile}
                   >
                     {generatePDF.isPending ? 'Generando…' : 'Generar PDF (borrador)'}
@@ -223,7 +230,14 @@ function SessionCertificate({ session, canReview }: { session: Session; canRevie
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
                     size="sm"
-                    onClick={() => review.mutate(session.id)}
+                    onClick={() => {
+                      const feedback = savingToast('Aprobando revisión…');
+                      review.mutate(session.id, {
+                        onSuccess: (reviewed) =>
+                          feedback.success(`Revisión aprobada: ${reviewed.certificate_number}.`),
+                        onError: (error) => feedback.error(error, 'No fue posible aprobar'),
+                      });
+                    }}
                     disabled={review.isPending}
                   >
                     {review.isPending ? 'Revisando…' : 'Aprobar revisión y asignar número'}

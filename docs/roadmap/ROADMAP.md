@@ -603,6 +603,28 @@ Ejecutada el 24 de diciembre de 2026.
   envío con `keepalive` para sobrevivir a la navegación — el escenario del
   técnico pasó de 31,9 min con reintentos a 3/3 en 11,7 s sin reintentos.
 
+## Pulido profesional del panel · **COMPLETADA**
+
+Ejecutada el 24 de diciembre de 2026 (continuación del rediseño).
+
+- **Sistema de feedback uniforme** con sonner (patrón de la referencia:
+  cargando → éxito/error con detalle), montado globalmente; helper
+  `src/lib/feedback.ts`. Aplicado a clientes, usuarios, tablas, parámetros,
+  revisión y generación de PDF.
+- **Componentes nuevos** (shadcn/Radix): Dialog, AlertDialog, Table,
+  Skeleton. Edición y alta de clientes y usuarios **en modal**;
+  habilitar/inhabilitar y desactivar cuentas con **confirmación que explica
+  la consecuencia** (nada se borra, sesiones invalidadas, reversible).
+- **Clientes y Usuarios** como tablas profesionales con búsqueda, avatares de
+  iniciales, estados con color y esqueletos de carga.
+- **Panel de control** renovado: KPIs con chips de icono por color, animación
+  de entrada escalonada y hover con elevación; tarjeta «Actividad reciente»
+  con las últimas calibraciones y su estado.
+- Animaciones sobrias con tw-animate-css (fade/slide de entrada, zoom de
+  modales); sin dependencias pesadas (se evaluó y descartó three.js por no
+  aportar al dominio).
+- Verificación: 21/21 Playwright (58 s), lint 0, motor intacto.
+
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 
 Pendiente: pantallas de los módulos empresariales, formularios dinámicos,

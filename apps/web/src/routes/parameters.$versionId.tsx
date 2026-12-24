@@ -10,6 +10,7 @@ import { definitionQuery, useUpsertVariable } from '@/features/methods/api/metho
 import { engineKey } from '@/features/methods/api/engine-values';
 import { SUBPROCESSES, semanticName, subprocessOf } from '@/features/methods/semantics.gen';
 import { useSession } from '@/features/auth/hooks/use-session';
+import { savingToast } from '@/lib/feedback';
 import type { Variable } from '@/features/methods/api/types';
 
 export const Route = createFileRoute('/parameters/$versionId')({
@@ -72,10 +73,13 @@ function ParametersPage() {
       }
     }
     setSavedKey('');
+    const feedback = savingToast();
     upsert.mutate(
       { ...variable, constant_value: value },
       {
+        onError: (error) => feedback.error(error),
         onSuccess: () => {
+          feedback.success('Parámetro guardado.');
           setSavedKey(qualified);
           setDrafts((current) => {
             const next = { ...current };
