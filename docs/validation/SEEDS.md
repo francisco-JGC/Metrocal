@@ -53,3 +53,24 @@ ejecutan sin diferencias contra su línea base; 1 falla de forma deliberada
 `docs/metrology/DISCREPANCIAS.md`). Las áreas de 5 filas del libro se
 rellenan con AUSENTES cuando el servicio capturó menos lecturas: así lo ve
 también el Excel (celdas vacías), y un vacío jamás se convierte en cero.
+
+## Validación contra Microsoft Excel de las semillas con pruebas incompletas
+
+El golden master de fase 3 nunca cubrió servicios con menos de 5 lecturas.
+El 2026-12-24 se recalcularon en Microsoft Excel real (misma maquinaria de
+fase 3) tres semillas reales; artefactos en
+`tools/.../outputs/NI-MCIT-B-01/excel-reference-seeds/`:
+
+- `refdb-0746` (kg, repetibilidad=3, excentricidad=3): **752 coincidencias,
+  0 diferencias calculadas** — la semántica con pruebas incompletas es
+  idéntica a Excel.
+- `refdb-0800` (kg, 7 puntos, tabla de conversión; control completo):
+  **670 coincidencias, 0 diferencias**.
+- `refdb-0773` (g, excentricidad vacía): 609 coincidencias y UNA diferencia
+  calculada: `Calibración!C52` — Excel degrada la prueba vacía a **0** y el
+  motor la conserva como texto vacío (evidencia que afina D-0009; sin efecto
+  aguas abajo en este caso).
+
+Matiz del contraste: `kU(E)!W34` difiere en los tres porque la plantilla
+trae `'kg'` de fábrica y el escritor del recálculo no escribe entradas
+ausentes; es representación de una ENTRADA, no un cálculo.

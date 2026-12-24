@@ -32,9 +32,11 @@ import (
 	methodspdf "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/pdfadapter"
 	methodspg "github.com/metrocal/platform/apps/api/internal/modules/methods/adapter/postgresadapter"
 	methodsapp "github.com/metrocal/platform/apps/api/internal/modules/methods/app"
+	methodsdomain "github.com/metrocal/platform/apps/api/internal/modules/methods/domain"
 	patternshttp "github.com/metrocal/platform/apps/api/internal/modules/patterns/adapter/httpadapter"
 	patternspg "github.com/metrocal/platform/apps/api/internal/modules/patterns/adapter/postgresadapter"
 	patternsapp "github.com/metrocal/platform/apps/api/internal/modules/patterns/app"
+	patternsdomain "github.com/metrocal/platform/apps/api/internal/modules/patterns/domain"
 	"github.com/metrocal/platform/apps/api/internal/platform/audit"
 	"github.com/metrocal/platform/apps/api/internal/platform/config"
 	"github.com/metrocal/platform/apps/api/internal/platform/engine"
@@ -85,6 +87,9 @@ func NewRouter(deps Dependencies) http.Handler {
 	repository := methodspg.NewRepository(deps.Pool)
 	auditRecorder := audit.NewRecorder(deps.Pool)
 	patternsRepository := patternspg.NewRepository(deps.Pool)
+	patternsService := patternsapp.NewService(
+		patternsRepository, authaudit.NewAuditor(accountRecorder), patternsRepository,
+	)
 	methodsService := methodsapp.NewService(
 		repository,
 		repository,
@@ -93,14 +98,11 @@ func NewRouter(deps Dependencies) http.Handler {
 		methodsaudit.NewAuditor(auditRecorder),
 		repository,
 		methodspdf.NewRenderer(pdf.NewClient(deps.Config.PDF.BaseURL, deps.Config.PDF.Token)),
-		patternCatalogAdapter{repository: patternsRepository},
+		patternCatalogAdapter{repository: patternsRepository, service: patternsService},
 	)
 	clientsRepository := clientspg.NewRepository(deps.Pool)
 	clientsService := clientsapp.NewService(
 		clientsRepository, authaudit.NewAuditor(accountRecorder), clientsRepository,
-	)
-	patternsService := patternsapp.NewService(
-		patternsRepository, authaudit.NewAuditor(accountRecorder), patternsRepository,
 	)
 	r.Group(func(r chi.Router) {
 		r.Use(authHandler.Middleware)
@@ -127,6 +129,25 @@ func NewRouter(deps Dependencies) http.Handler {
 // Vive en el ensamblador: los módulos no se importan entre sí.
 type patternCatalogAdapter struct {
 	repository *patternspg.Repository
+	service    *patternsapp.Service
+}
+
+// CreateEntry da de alta la ficha de catálogo (la validación y la auditoría
+// las hace el módulo de patrones).
+func (a patternCatalogAdapter) CreateEntry(
+	ctx context.Context, entry methodsdomain.CatalogEntry,
+) error {
+	_, err := a.service.Create(ctx, patternsdomain.Pattern{
+		MethodCode:      entry.MethodCode,
+		Equipment:       entry.Equipment,
+		Code:            entry.Code,
+		Brand:           entry.Brand,
+		Traceability:    entry.Traceability,
+		Certificate:     entry.Certificate,
+		UsageType:       entry.UsageType,
+		NextCalibration: entry.NextCalibration,
+	})
+	return err
 }
 
 func (a patternCatalogAdapter) NextCalibrations(

@@ -512,6 +512,83 @@ func (s *Service) DeleteBlock(ctx context.Context, versionID, name string) error
 }
 
 // UpsertReferenceTable guarda una tabla de referencia.
+// RegisterCalculablePattern da de alta una masa patrón CALCULABLE: deriva
+// los valores metrológicos con las fórmulas extraídas de BD Patron, añade la
+// fila a `tblbd_patronmasa` de la versión (editable) y registra la ficha en
+// el catálogo. Todo en una transacción y auditado con los valores derivados.
+func (s *Service) RegisterCalculablePattern(
+	ctx context.Context, versionID string, input domain.CalculablePatternInput,
+) (domain.CalculablePatternDerived, error) {
+	var derived domain.CalculablePatternDerived
+	if err := s.requireEditable(ctx, versionID); err != nil {
+		return derived, err
+	}
+	definition, err := s.GetDefinition(ctx, versionID)
+	if err != nil {
+		return derived, err
+	}
+	tables := map[string]*domain.ReferenceTable{}
+	for index := range definition.ReferenceTables {
+		tables[definition.ReferenceTables[index].Name] = &definition.ReferenceTables[index]
+	}
+	masses := tables["tblbd_patronmasa"]
+	tolerance, nominals := tables["nombre_tolerancia"], tables["nombre_vnominal"]
+	classes, densities := tables["nombre_clases_masas"], tables["tbl_densidadpatron"]
+	if masses == nil || tolerance == nil || nominals == nil || classes == nil || densities == nil {
+		return derived, fmt.Errorf("%w: la versión no tiene las tablas de BD Patron "+
+			"necesarias (masas, tolerancia, nominales, clases y densidades)",
+			domain.ErrInvalidPattern)
+	}
+	// El código no puede repetirse en la tabla de masas.
+	for _, row := range masses.Rows {
+		if len(row) > 1 {
+			if code, ok := row[1].(string); ok && strings.TrimSpace(code) == strings.TrimSpace(input.Code) {
+				return derived, fmt.Errorf("%w: el código «%s» ya existe en tblbd_patronmasa",
+					domain.ErrInvalidPattern, input.Code)
+			}
+		}
+	}
+
+	derived, row, err := domain.DeriveMassPattern(input, *tolerance, *nominals, *classes, *densities)
+	if err != nil {
+		return derived, err
+	}
+	row[0] = float64(len(masses.Rows) + 1)
+
+	updated := *masses
+	updated.Rows = append(append([][]any{}, masses.Rows...), row)
+	err = s.atomic(ctx, func(ctx context.Context) error {
+		if _, err := s.repository.UpsertReferenceTable(ctx, versionID, updated); err != nil {
+			return err
+		}
+		if s.patterns == nil {
+			return fmt.Errorf("el catálogo de patrones no está disponible")
+		}
+		if err := s.patterns.CreateEntry(ctx, domain.CatalogEntry{
+			MethodCode:      definition.Method.Code,
+			Equipment:       "Masa Patrón",
+			Code:            input.Code,
+			Brand:           input.Brand,
+			Traceability:    input.Traceability,
+			Certificate:     input.Certificate,
+			UsageType:       input.UsageType,
+			NextCalibration: input.NextCalibration,
+		}); err != nil {
+			return err
+		}
+		return s.audit(ctx, "pattern_calculable.create", "reference_table",
+			versionID+"/tblbd_patronmasa/"+input.Code, map[string]any{
+				"version_id": versionID,
+				"input":      input,
+				"derived":    derived,
+			})
+	})
+	if err != nil {
+		return derived, err
+	}
+	return derived, nil
+}
+
 func (s *Service) UpsertReferenceTable(
 	ctx context.Context, versionID string, table domain.ReferenceTable,
 ) (domain.ReferenceTable, error) {

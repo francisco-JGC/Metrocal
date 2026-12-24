@@ -753,6 +753,64 @@ sello.
 - Verificación: lint 0, pruebas Go ok, 21/21 Playwright, PDF real del
   servicio 0800 comprobado página a página.
 
+## Validación en Excel de las pruebas incompletas · **COMPLETADA**
+
+Ejecutada el 24 de diciembre de 2026 con Microsoft Excel real (maquinaria de
+fase 3 reutilizada sobre las semillas de refdb).
+
+- `refdb-0746` (repetibilidad=3, excentricidad=3): 752 coincidencias,
+  **0 diferencias calculadas** — las 19 líneas base de servicios con pruebas
+  incompletas descansan sobre semántica verificada.
+- `refdb-0800` (control completo, kg, 7 puntos): 670 coincidencias, 0
+  diferencias.
+- `refdb-0773` (excentricidad vacía): única diferencia calculada en
+  `Calibración!C52` — Excel degrada la prueba ausente a 0, el motor conserva
+  el vacío. Evidencia añadida a **D-0009** (en unidad kg esa cadena se
+  propaga y el motor se detiene; en g queda protegida por SI.ERROR).
+- `METROLOGICAL_QUESTIONS.md` actualizado con la evidencia de producción
+  (P-02, P-05, P-06, P-08, P-11) y dos preguntas nuevas: **P-30**
+  (certificar sin excentricidad) y **P-31** (sincronía catálogo de patrones
+  ↔ valores de BD Patron).
+- Artefactos preservados en `outputs/NI-MCIT-B-01/excel-reference-seeds/`.
+
+## Patrones y resultados: verificación del flujo de datos · **COMPLETADA**
+
+Ejecutada el 24 de diciembre de 2026; detalle confidencial en
+`docs/metrology/NI-MCIT-B-01/PATTERN_DATA_FLOW.md`.
+
+- Confirmado contra libro, RE y ERP: el catálogo (`method_pattern`) NO
+  infiere en los resultados (solo selects y certificado); los valores que SÍ
+  infieren viven en `tblbd_patronmasa` (col 5, 7, 8, 10, 12, 16, 17) y se
+  editan en el editor de tablas del método, versionados y auditados.
+- El libro DERIVA al crear un patrón: mpe desde la clase OIML
+  (`tolerancia×0.001`), mc = mN + error, ρ desde el material
+  (`tblDensidadPatron`, tabla NO importada — col 16/17 materializadas).
+- Significado resuelto por evidencia: `kU(E)!E6` = ΔT de convección
+  (interruptor de `u_dmconv`); `nombre_switch`="Sí" enciende el empuje.
+- Pendiente de decisión (P-31): alta de patrón CALCULABLE desde la página
+  «Patrones» (catálogo + fila en tblbd_patronmasa con las derivaciones
+  extraídas + importar tblDensidadPatron). No se implementa sin ratificar.
+
+## Alta de patrón calculable por extracción · **COMPLETADA** (ADR 0015)
+
+Ejecutada el 24 de diciembre de 2026, con luz verde explícita del usuario.
+
+- `POST /v1/versions/{id}/calculable-patterns`: se teclea lo de BD Patron
+  (código, clase OIML, mN, error y U del certificado, material, fechas,
+  trazabilidad) y el método deriva mc, mpe (tolerancia×0.001), deriva
+  (4·mpe/3 y /√3), ρ y u(ρ) por material y los límites mN±(mpe−U); fila en
+  `tblbd_patronmasa` + ficha de catálogo + bitácora, en una transacción.
+- `tbl_densidadpatron` importada del libro (`scripts/load-density-table.py`).
+- Prueba dorada: las entradas de la masa real de 20 mg reproducen su fila
+  exacta; el alta gemela de NI-MCPM-20-10 derivó idéntico al libro y la masa
+  nueva calcula en el motor (mc 19999.996, ρ 7800) y aparece en el catálogo.
+- Donde el libro degrada en silencio (material desconocido → ρ 0), el alta
+  se rechaza con el motivo (divergencia deliberada, documentada en el ADR).
+- Interfaz: «Nueva masa patrón (calculable)» en Patrones, con selects de
+  clase/nominal/material desde las tablas del método y selector de versión.
+- Verificación: prueba dorada + duplicado 422 + técnico 403 + 50 semillas
+  sin deriva + Playwright 21/21 + lint 0.
+
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 
 Pendiente: pantallas de los módulos empresariales, formularios dinámicos,

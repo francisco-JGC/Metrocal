@@ -78,3 +78,47 @@ export function useSetPatternStatus() {
     onSuccess: invalidate,
   });
 }
+
+/** Alta de masa patrón CALCULABLE: datos tecleados; el resto se deriva con
+ * las fórmulas extraídas del método (BD Patron). */
+export interface CalculablePatternBody {
+  code: string;
+  brand: string;
+  class: string;
+  nominal_mass: number;
+  certificate_error: number;
+  certificate_uncertainty: number;
+  material: string;
+  calibration_date: string;
+  traceability: string;
+  certificate: string;
+  usage_type: string;
+  next_calibration: string;
+}
+
+/** Valores derivados por el método al dar de alta la masa. */
+export interface CalculablePatternDerived {
+  conventional_mass: number;
+  drift_max: number;
+  drift_uncertainty: number;
+  mpe: number;
+  density: number;
+  density_uncertainty: number;
+  upper_limit: number;
+  lower_limit: number;
+}
+
+export function useCreateCalculablePattern(versionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CalculablePatternBody) =>
+      apiRequest<{ code: string; derived: CalculablePatternDerived }>(
+        `/v1/versions/${versionId}/calculable-patterns`,
+        { method: 'POST', body },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['methods'] });
+      void queryClient.invalidateQueries({ queryKey: ['versions', versionId] });
+    },
+  });
+}

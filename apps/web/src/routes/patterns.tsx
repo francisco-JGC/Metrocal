@@ -34,12 +34,14 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { methodsQuery } from '@/features/methods/api/methods.queries';
+import { definitionQuery, methodsQuery, versionsQuery } from '@/features/methods/api/methods.queries';
 import {
   patternsQuery,
+  useCreateCalculablePattern,
   useCreatePattern,
   useSetPatternStatus,
   useUpdatePattern,
+  type CalculablePatternBody,
   type Pattern,
   type PatternBody,
 } from '@/features/patterns/api/patterns.queries';
@@ -95,7 +97,12 @@ function PatternsPage() {
               ))}
             </select>
           </label>
-          {session.canConfigure ? <PatternDialog methodCode={effectiveMethod} /> : null}
+          {session.canConfigure ? (
+            <>
+              <CalculableMassDialog methodCode={effectiveMethod} />
+              <PatternDialog methodCode={effectiveMethod} />
+            </>
+          ) : null}
         </div>
       </header>
 
@@ -313,5 +320,210 @@ function StatusDialog({ pattern }: { pattern: Pattern }) {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+const EMPTY_CALCULABLE: CalculablePatternBody = {
+  code: '',
+  brand: '',
+  class: 'M1',
+  nominal_mass: 0,
+  certificate_error: 0,
+  certificate_uncertainty: 0,
+  material: '',
+  calibration_date: '',
+  traceability: '',
+  certificate: '',
+  usage_type: 'campo',
+  next_calibration: '',
+};
+
+/**
+ * Alta de masa patrón CALCULABLE: se teclea lo mismo que en BD Patron del
+ * libro (identidad, clase OIML, masa nominal, error y U del certificado,
+ * material y fechas); mpe, masa convencional, deriva y densidad los deriva
+ * el método con sus propias tablas. La masa queda lista para calcular y en
+ * el catálogo a la vez.
+ */
+function CalculableMassDialog({ methodCode }: { methodCode: string }) {
+  const [open, setOpen] = useState(false);
+  const [body, setBody] = useState<CalculablePatternBody>(EMPTY_CALCULABLE);
+  const [drafts, setDrafts] = useState({ nominal: '', error: '', uncertainty: '' });
+  const versions = useQuery(versionsQuery(methodCode)).data?.items ?? [];
+  // Por omisión, la versión más antigua: es la piloto; los clones de prueba
+  // aparecen primero (la lista viene de más reciente a más antigua).
+  const [versionChoice, setVersionChoice] = useState('');
+  const versionId = versionChoice || versions[versions.length - 1]?.id || '';
+  const definition = useQuery(definitionQuery(versionId)).data;
+  const create = useCreateCalculablePattern(versionId);
+
+  const tableRows = (name: string): unknown[][] =>
+    definition?.reference_tables.find((table) => table.name === name)?.rows ?? [];
+  const classes = tableRows('nombre_clases_masas')
+    .map((row) => String(row[0] ?? ''))
+    .filter(Boolean);
+  const nominals = tableRows('nombre_vnominal')
+    .map((row) => row[0])
+    .filter((value): value is number => typeof value === 'number');
+  const materials = tableRows('tbl_densidadpatron')
+    .map((row) => String(row[0] ?? ''))
+    .filter(Boolean);
+  const ready = classes.length > 0 && nominals.length > 0 && materials.length > 0;
+
+  const save = () => {
+    const feedback = savingToast('Derivando y guardando…');
+    create.mutate(
+      {
+        ...body,
+        nominal_mass: Number(drafts.nominal),
+        certificate_error: Number(drafts.error),
+        certificate_uncertainty: Number(drafts.uncertainty),
+      },
+      {
+        onSuccess: (result) => {
+          feedback.success(
+            `Masa dada de alta. Derivado: mpe ${result.derived.mpe} g · ρ ${result.derived.density} kg/m³.`,
+          );
+          setOpen(false);
+          setBody(EMPTY_CALCULABLE);
+          setDrafts({ nominal: '', error: '', uncertainty: '' });
+        },
+        onError: (error) => feedback.error(error, 'No fue posible dar de alta la masa'),
+      },
+    );
+  };
+
+  const text = (key: keyof CalculablePatternBody, label: string, type = 'text') => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`calc-${key}`}>{label}</Label>
+      <Input
+        id={`calc-${key}`}
+        type={type}
+        value={String(body[key])}
+        onChange={(event) => setBody((held) => ({ ...held, [key]: event.target.value }))}
+      />
+    </div>
+  );
+  const numeric = (key: keyof typeof drafts, label: string) => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`calc-${key}`}>{label}</Label>
+      <Input
+        id={`calc-${key}`}
+        inputMode="decimal"
+        value={drafts[key]}
+        onChange={(event) => setDrafts((held) => ({ ...held, [key]: event.target.value }))}
+      />
+    </div>
+  );
+  const select = (
+    key: 'class' | 'material',
+    label: string,
+    options: Array<string | number>,
+    withEmpty: boolean,
+  ) => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`calc-${key}`}>{label}</Label>
+      <select
+        id={`calc-${key}`}
+        className="border-input bg-background h-10 w-full rounded-md border px-3 text-sm"
+        value={String(body[key])}
+        onChange={(event) => setBody((held) => ({ ...held, [key]: event.target.value }))}
+      >
+        {withEmpty ? <option value="">— elija —</option> : null}
+        {options.map((option) => (
+          <option key={String(option)} value={String(option)}>
+            {String(option)}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline">
+          <Scale aria-hidden /> Nueva masa patrón (calculable)
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Nueva masa patrón calculable</DialogTitle>
+          <DialogDescription>
+            Se teclea lo mismo que en la BD de patrones del método; la masa convencional, el
+            mpe (por clase OIML), la deriva y la densidad (por material) los deriva el método.
+            Queda lista para calcular y registrada en el catálogo, todo auditado.
+          </DialogDescription>
+        </DialogHeader>
+        {!ready ? (
+          <p className="text-muted-foreground text-sm">
+            Esta versión del método no tiene las tablas de BD Patron necesarias (clases,
+            nominales y densidades).
+          </p>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="calc-version">Versión del método</Label>
+                <select
+                  id="calc-version"
+                  className="border-input bg-background h-10 w-full rounded-md border px-3 text-sm"
+                  value={versionId}
+                  onChange={(event) => setVersionChoice(event.target.value)}
+                >
+                  {versions.map((version) => (
+                    <option key={version.id} value={version.id}>
+                      {version.label} · {version.status}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {text('code', 'Código')}
+              {text('brand', 'Marca')}
+              {select('class', 'Clase OIML', classes, false)}
+              <div className="space-y-1.5">
+                <Label htmlFor="calc-nominal">Masa nominal (g)</Label>
+                <select
+                  id="calc-nominal"
+                  className="border-input bg-background h-10 w-full rounded-md border px-3 text-sm"
+                  value={drafts.nominal}
+                  onChange={(event) =>
+                    setDrafts((held) => ({ ...held, nominal: event.target.value }))
+                  }
+                >
+                  <option value="">— elija —</option>
+                  {nominals.map((nominal) => (
+                    <option key={nominal} value={nominal}>
+                      {nominal}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-muted-foreground text-xs">
+                  Solo los nominales de la tabla de tolerancias del método.
+                </p>
+              </div>
+              {numeric('error', 'Error del certificado δmc (g)')}
+              {numeric('uncertainty', 'Incertidumbre del certificado U (g)')}
+              {select('material', 'Material', materials, true)}
+              {text('calibration_date', 'Fecha de calibración', 'date')}
+              {text('next_calibration', 'Próxima calibración', 'date')}
+              {text('certificate', 'Certificado')}
+              <div className="sm:col-span-2">{text('traceability', 'Trazabilidad')}</div>
+            </div>
+            <Button
+              onClick={save}
+              disabled={
+                create.isPending ||
+                body.code.trim() === '' ||
+                drafts.nominal === '' ||
+                body.material === ''
+              }
+            >
+              {create.isPending ? 'Derivando…' : 'Derivar y dar de alta'}
+            </Button>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

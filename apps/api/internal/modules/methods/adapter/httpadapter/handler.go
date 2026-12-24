@@ -49,6 +49,7 @@ func (h *Handler) Routes(r chi.Router) {
 		r.Delete("/{id}/variables/{key}", h.deleteVariable)
 		r.Get("/{id}/variables/{key}/impact", h.impact)
 		r.Put("/{id}/reference-tables", h.upsertTable)
+		r.Post("/{id}/calculable-patterns", h.createCalculablePattern)
 		r.Put("/{id}/blocks", h.upsertBlock)
 		r.Delete("/{id}/blocks/{name}", h.deleteBlock)
 		r.Post("/{id}/preview", h.previewFormula)
@@ -128,6 +129,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteProblem(w, r, http.StatusConflict, "plantilla_en_conflicto", err.Error())
 	case errors.Is(err, domain.ErrConflict):
 		httpx.WriteProblem(w, r, http.StatusConflict, "conflicto_de_concurrencia", err.Error())
+	case errors.Is(err, domain.ErrInvalidPattern):
+		httpx.WriteProblem(w, r, http.StatusUnprocessableEntity, "patron_invalido", err.Error())
 	case errors.Is(err, domain.ErrInvalidKey):
 		httpx.WriteProblem(w, r, http.StatusUnprocessableEntity, "definicion_invalida", err.Error())
 	default:
@@ -402,6 +405,24 @@ func (h *Handler) previewFormula(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, r, http.StatusOK, preview)
+}
+
+// createCalculablePattern da de alta una masa patrón calculable: valores
+// derivados por extracción + ficha de catálogo, en una sola operación.
+func (h *Handler) createCalculablePattern(w http.ResponseWriter, r *http.Request) {
+	var input domain.CalculablePatternInput
+	if !decode(w, r, &input) {
+		return
+	}
+	derived, err := h.service.RegisterCalculablePattern(r.Context(), chi.URLParam(r, "id"), input)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusCreated, map[string]any{
+		"code":    input.Code,
+		"derived": derived,
+	})
 }
 
 func (h *Handler) upsertTable(w http.ResponseWriter, r *http.Request) {

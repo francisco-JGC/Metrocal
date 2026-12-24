@@ -345,6 +345,19 @@ type Engine interface {
 	Evaluate(ctx context.Context, definition Definition, inputs map[string]EngineValue, correlationID string) (EvaluationResult, error)
 }
 
+// CatalogEntry es el alta mínima en el catálogo de patrones (la parte que NO
+// infiere en resultados: identidad, trazabilidad, próxima calibración).
+type CatalogEntry struct {
+	MethodCode      string
+	Equipment       string
+	Code            string
+	Brand           string
+	Traceability    string
+	Certificate     string
+	UsageType       string
+	NextCalibration string
+}
+
 // PatternCatalog es el puerto hacia el catálogo de patrones por método: el
 // certificado imprime la PRÓXIMA calibración de cada patrón usado, que vive
 // en ese catálogo (no en las tablas de referencia del método).
@@ -352,4 +365,6 @@ type PatternCatalog interface {
 	// NextCalibrations devuelve código → próxima calibración (ISO) para el
 	// método dado, incluido el catálogo compartido entre métodos.
 	NextCalibrations(ctx context.Context, methodCode string) (map[string]string, error)
+	// CreateEntry da de alta la ficha de catálogo de un patrón.
+	CreateEntry(ctx context.Context, entry CatalogEntry) error
 }
