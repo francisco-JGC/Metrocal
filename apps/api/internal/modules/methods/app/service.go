@@ -26,6 +26,7 @@ type Service struct {
 	auditor    domain.Auditor
 	tx         domain.TransactionRunner
 	pdf        domain.PDFRenderer
+	patterns   domain.PatternCatalog
 }
 
 // NewService construye el caso de uso con sus dependencias inyectadas.
@@ -37,6 +38,7 @@ func NewService(
 	auditor domain.Auditor,
 	tx domain.TransactionRunner,
 	pdfRenderer domain.PDFRenderer,
+	patterns domain.PatternCatalog,
 ) *Service {
 	return &Service{
 		repository: repository,
@@ -46,6 +48,7 @@ func NewService(
 		auditor:    auditor,
 		tx:         tx,
 		pdf:        pdfRenderer,
+		patterns:   patterns,
 	}
 }
 
@@ -1090,8 +1093,17 @@ func (s *Service) CertificateHTML(ctx context.Context, runID, profileName string
 		if err != nil {
 			return "", err
 		}
+		// Próxima calibración de cada patrón, desde el catálogo por método.
+		// Sin catálogo disponible el certificado imprime «—», jamás otra
+		// fecha en su lugar.
+		nextCalibrations := map[string]string{}
+		if s.patterns != nil {
+			if fetched, err := s.patterns.NextCalibrations(ctx, definition.Method.Code); err == nil {
+				nextCalibrations = fetched
+			}
+		}
 		return certificate.RenderProfileString(
-			certificate.BuildProfile(run, definition, session, profile),
+			certificate.BuildProfile(run, definition, session, profile, nextCalibrations),
 		)
 	}
 	return certificate.RenderString(certificate.Build(run, definition, session))

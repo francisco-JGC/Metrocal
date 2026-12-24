@@ -381,7 +381,13 @@ func usedPatternCodes(run domain.Run) (masses []string, ambient string) {
 // patternsTable resuelve los códigos usados contra los catálogos del método.
 // Un código que no exista en el catálogo se imprime igualmente, marcado como
 // no encontrado: jamás se omite en silencio.
-func patternsTable(run domain.Run, definition domain.Definition) []PatternRow {
+// patternsTable arma la «Descripción de patrones utilizados»: identidad y
+// trazabilidad desde las tablas de referencia del método, y la PRÓXIMA
+// calibración desde el catálogo de patrones (como el sistema real); sin
+// entrada en el catálogo se imprime «—», nunca otra fecha en su lugar.
+func patternsTable(
+	run domain.Run, definition domain.Definition, nextCalibrations map[string]string,
+) []PatternRow {
 	var catalog, ambientCatalog *domain.ReferenceTable
 	for index := range definition.ReferenceTables {
 		switch definition.ReferenceTables[index].Name {
@@ -397,24 +403,23 @@ func patternsTable(run domain.Run, definition domain.Definition) []PatternRow {
 		}
 		return ""
 	}
-	date := func(value string) string {
-		if token, _, found := strings.Cut(value, "T"); found {
-			return token
+	next := func(code string) string {
+		if value, found := nextCalibrations[strings.TrimSpace(code)]; found && value != "" {
+			return value
 		}
-		return value
+		return "—"
 	}
 
 	var rows []PatternRow
 	masses, ambient := usedPatternCodes(run)
 	if ambient != "" {
 		row := PatternRow{Description: "Equipo de medición ambiental", Code: ambient,
-			Traceability: "no encontrado en el catálogo", Calibrated: "—"}
+			Traceability: "no encontrado en el catálogo", Calibrated: next(ambient)}
 		if ambientCatalog != nil {
 			for _, record := range ambientCatalog.Rows {
 				if cell(record, 0) == ambient {
 					row.Description = strings.TrimSpace("Termohigrómetro " + cell(record, 1))
 					row.Traceability = "Catálogo de equipos ambientales del método"
-					row.Calibrated = date(cell(record, 9))
 					break
 				}
 			}
@@ -423,7 +428,7 @@ func patternsTable(run domain.Run, definition domain.Definition) []PatternRow {
 	}
 	for _, code := range masses {
 		row := PatternRow{Description: "Masa patrón", Code: code,
-			Traceability: "no encontrado en el catálogo", Calibrated: "—"}
+			Traceability: "no encontrado en el catálogo", Calibrated: next(code)}
 		if catalog != nil {
 			for _, record := range catalog.Rows {
 				// Columnas del catálogo: c2 código, c3 marca, c4 clase,
@@ -433,7 +438,6 @@ func patternsTable(run domain.Run, definition domain.Definition) []PatternRow {
 					brand := cell(record, 2)
 					row.Description = strings.TrimSpace(fmt.Sprintf("Masa patrón clase %s %s", class, brand))
 					row.Traceability = cell(record, 13)
-					row.Calibrated = date(cell(record, 12))
 					break
 				}
 			}

@@ -745,9 +745,11 @@ sello.
 - **Divergencias deliberadas documentadas**: membrete/firma/sello/dirección
   y cifrado qpdf reservados a la emisión oficial de Metrocal; paginación
   natural en vez de los `<br>` manuales; rowspan real en vez del 11 fijo.
-- **Pendiente señalado**: columna «Próx. Calibr.» de la tabla de patrones
-  debe salir del catálogo `method_pattern` (hoy imprime la fecha de
-  calibración del BD Patron); requiere unir el catálogo al renderizador.
+- **Próx. Calibr. desde el catálogo (hecho)**: puerto `PatternCatalog` en el
+  dominio de métodos, adaptador en el ensamblador (`platform/server`) sobre
+  el repositorio de `method_pattern`; la tabla de patrones imprime la
+  próxima calibración del catálogo y «—» si el código no está — jamás otra
+  fecha en su lugar.
 - Verificación: lint 0, pruebas Go ok, 21/21 Playwright, PDF real del
   servicio 0800 comprobado página a página.
 

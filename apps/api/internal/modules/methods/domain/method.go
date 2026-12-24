@@ -344,3 +344,12 @@ type Engine interface {
 	FunctionCatalog(ctx context.Context) ([]map[string]any, error)
 	Evaluate(ctx context.Context, definition Definition, inputs map[string]EngineValue, correlationID string) (EvaluationResult, error)
 }
+
+// PatternCatalog es el puerto hacia el catálogo de patrones por método: el
+// certificado imprime la PRÓXIMA calibración de cada patrón usado, que vive
+// en ese catálogo (no en las tablas de referencia del método).
+type PatternCatalog interface {
+	// NextCalibrations devuelve código → próxima calibración (ISO) para el
+	// método dado, incluido el catálogo compartido entre métodos.
+	NextCalibrations(ctx context.Context, methodCode string) (map[string]string, error)
+}

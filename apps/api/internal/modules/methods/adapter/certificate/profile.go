@@ -132,6 +132,7 @@ func BuildProfile(
 	definition domain.Definition,
 	session *domain.Session,
 	profile domain.CertificateProfile,
+	nextCalibrations map[string]string,
 ) ProfileData {
 	units := map[string]string{}
 	for _, variable := range definition.Variables {
@@ -243,7 +244,7 @@ func BuildProfile(
 		case "environment":
 			rendered.Lines = environmentLines(run)
 		case "patterns_table":
-			rendered.Patterns = patternsTable(run, definition)
+			rendered.Patterns = patternsTable(run, definition, nextCalibrations)
 		case "method_text":
 			if strings.TrimSpace(rendered.Text) == "" {
 				rendered.Text = methodTextDefault
@@ -418,7 +419,7 @@ var profileTemplate = template.Must(template.New("certificate-profile").Parse(`<
     {{else if eq .Type "patterns_table"}}
       <div class="section-title">Descripción de patrones utilizados</div>
       <table class="patterns">
-        <thead><tr><th>Descripción</th><th>Código</th><th>Trazabilidad</th><th>Fecha de calibración</th></tr></thead>
+        <thead><tr><th>Descripción</th><th>Código</th><th>Trazabilidad</th><th>Próx. Calibr.</th></tr></thead>
         <tbody>
         {{range .Patterns}}
           <tr><td>{{.Description}}</td><td>{{.Code}}</td><td>{{.Traceability}}</td><td>{{.Calibrated}}</td></tr>

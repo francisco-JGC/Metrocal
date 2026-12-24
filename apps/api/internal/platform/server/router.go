@@ -5,8 +5,10 @@
 package server
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -82,6 +84,7 @@ func NewRouter(deps Dependencies) http.Handler {
 	// sesion y rol: lectura para todos los roles, escritura segun politica.
 	repository := methodspg.NewRepository(deps.Pool)
 	auditRecorder := audit.NewRecorder(deps.Pool)
+	patternsRepository := patternspg.NewRepository(deps.Pool)
 	methodsService := methodsapp.NewService(
 		repository,
 		repository,
@@ -90,12 +93,12 @@ func NewRouter(deps Dependencies) http.Handler {
 		methodsaudit.NewAuditor(auditRecorder),
 		repository,
 		methodspdf.NewRenderer(pdf.NewClient(deps.Config.PDF.BaseURL, deps.Config.PDF.Token)),
+		patternCatalogAdapter{repository: patternsRepository},
 	)
 	clientsRepository := clientspg.NewRepository(deps.Pool)
 	clientsService := clientsapp.NewService(
 		clientsRepository, authaudit.NewAuditor(accountRecorder), clientsRepository,
 	)
-	patternsRepository := patternspg.NewRepository(deps.Pool)
 	patternsService := patternsapp.NewService(
 		patternsRepository, authaudit.NewAuditor(accountRecorder), patternsRepository,
 	)
@@ -117,4 +120,25 @@ func NewRouter(deps Dependencies) http.Handler {
 	})
 
 	return r
+}
+
+// patternCatalogAdapter adapta el repositorio del catálogo de patrones al
+// puerto que consume el módulo de métodos (próxima calibración por código).
+// Vive en el ensamblador: los módulos no se importan entre sí.
+type patternCatalogAdapter struct {
+	repository *patternspg.Repository
+}
+
+func (a patternCatalogAdapter) NextCalibrations(
+	ctx context.Context, methodCode string,
+) (map[string]string, error) {
+	patterns, err := a.repository.ListByMethod(ctx, methodCode)
+	if err != nil {
+		return nil, err
+	}
+	next := make(map[string]string, len(patterns))
+	for _, pattern := range patterns {
+		next[strings.TrimSpace(pattern.Code)] = pattern.NextCalibration
+	}
+	return next, nil
 }

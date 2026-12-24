@@ -23,7 +23,7 @@ func TestBuildProfileAccreditationAndSecondaryTable(t *testing.T) {
 	}
 
 	session := &domain.Session{Details: map[string]string{"Acreditado": "Sí"}}
-	data := BuildProfile(run, definition, session, profile)
+	data := BuildProfile(run, definition, session, profile, nil)
 	if !data.Accredited {
 		t.Fatalf("con Acreditado=Sí el documento debe llevar la nota de acreditación")
 	}
@@ -42,7 +42,8 @@ func TestBuildProfileAccreditationAndSecondaryTable(t *testing.T) {
 		t.Fatalf("el pie debe llevar el texto literal de acreditación de la referencia")
 	}
 
-	plain := BuildProfile(run, definition, &domain.Session{Details: map[string]string{"Acreditado": "No"}}, profile)
+	plain := BuildProfile(run, definition,
+		&domain.Session{Details: map[string]string{"Acreditado": "No"}}, profile, nil)
 	if plain.Accredited {
 		t.Fatalf("con Acreditado=No no debe haber nota de acreditación")
 	}
