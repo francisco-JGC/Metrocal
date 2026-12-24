@@ -17,6 +17,10 @@ import { PointResults } from '@/features/calibration/components/point-results';
 import { useDefinitionCapture } from '@/features/calibration/hooks/use-definition-capture';
 import { DynamicForm } from '@/features/forms/components/dynamic-form';
 import { useSession } from '@/features/auth/hooks/use-session';
+import {
+  certificateProfileFor,
+  certificateProfileReason,
+} from '@/features/calibration/certificate-profile';
 import { clientsQuery } from '@/features/clients/api/clients.queries';
 import { TraceView } from '@/features/audit/components/trace-view';
 import type { Variable } from '@/features/methods/api/types';
@@ -152,7 +156,6 @@ function CalibratePage() {
   const session = useSession();
   const definition = capture.definition.data;
   const [stage, setStage] = useState<StageKey>('identificacion');
-  const [profile, setProfile] = useState('');
   const generatePDF = useGenerateCertificatePDF(capture.run?.id ?? '');
 
   // Preselección de la app de campo: los selects no tienen opción vacía.
@@ -290,15 +293,17 @@ function CalibratePage() {
       .filter((code) => code !== '');
   }, [definition.reference_tables]);
 
-  // Formato de certificado por omisión según la unidad de la escala
-  // (el mismo mapa del sistema en producción: g→+ONA_kg, kg→+ONA_lb&kg…).
-  const defaultProfile = useMemo(() => {
-    const names = definition.certificate_profiles.map((candidate) => candidate.name);
-    const unit = (capture.state.scalars['UnidadEscala'] ?? '').trim().toLowerCase();
-    const preferred =
-      unit === 'kg' ? '+ONA_lb_kg' : unit === 'lb' ? '+ONA_kg_lb' : '+ONA_kg';
-    return names.includes(preferred) ? preferred : (names[0] ?? '');
-  }, [definition.certificate_profiles, capture.state.scalars]);
+  // El formato del certificado se deriva de la unidad capturada (mapa del
+  // sistema en producción); nadie lo elige a mano.
+  const scaleUnit = capture.state.scalars['UnidadEscala'] ?? '';
+  const defaultProfile = useMemo(
+    () =>
+      certificateProfileFor(
+        scaleUnit,
+        definition.certificate_profiles.map((candidate) => candidate.name),
+      ),
+    [definition.certificate_profiles, scaleUnit],
+  );
 
   // Como en el cuaderno de campo real: las lecturas ambientales FINALES se
   // capturan al terminar las mediciones; hasta entonces van bloqueadas.
@@ -748,25 +753,15 @@ function CalibratePage() {
                   {definition.certificate_profiles.length > 0 ? (
                     <div className="border-border space-y-2 rounded-md border p-3">
                       <p className="text-sm font-medium">Certificado (borrador)</p>
+                      <p className="text-muted-foreground text-xs">
+                        Formato <span className="font-mono">{defaultProfile}</span>{' '}
+                        {certificateProfileReason(scaleUnit)}; la tabla de conversión aparece
+                        solo si la pidió en el cierre.
+                      </p>
                       <div className="flex flex-wrap items-center gap-2">
-                        <label className="text-sm" htmlFor="cert-profile">
-                          <span className="text-muted-foreground mr-2 text-xs">Formato</span>
-                          <select
-                            id="cert-profile"
-                            className="border-input bg-background rounded-md border px-3 py-2 text-sm"
-                            value={profile || defaultProfile}
-                            onChange={(event) => setProfile(event.target.value)}
-                          >
-                            {definition.certificate_profiles.map((candidate) => (
-                              <option key={candidate.name} value={candidate.name}>
-                                {candidate.name}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
                         <Button
                           size="sm"
-                          onClick={() => generatePDF.mutate(profile || defaultProfile)}
+                          onClick={() => generatePDF.mutate(defaultProfile)}
                           disabled={generatePDF.isPending}
                         >
                           <FileText aria-hidden />

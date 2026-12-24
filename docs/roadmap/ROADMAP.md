@@ -643,6 +643,13 @@ Ejecutada el 24 de diciembre de 2026 (cierre del rediseño del panel).
   `CSP frame-ancestors 'self'; style-src 'unsafe-inline'` (el certificado
   lleva su hoja embebida); prueba de cabeceras actualizada; gateway igual.
 - Verificación: 21/21 Playwright (53 s), lint 0, motor intacto.
+- **Formato del certificado derivado, no elegido** (regla del sistema en
+  producción): la hoja depende solo de la unidad de la escala capturada
+  (g→`+ONA_kg`, kg→`+ONA_lb&kg`, lb→`+ONA_kg&lb`); la tabla en la segunda
+  unidad solo se imprime si en el cierre se pidió «Mostrar tabla de
+  conversión»; «¿Equipo acreditado?» afecta la nota del pie, no la hoja.
+  Se eliminaron los selectores de formato del asistente y de Certificados;
+  ambas pantallas muestran el formato derivado y su porqué.
 
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 

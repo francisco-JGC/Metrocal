@@ -32,6 +32,11 @@ import {
   useReviewSession,
 } from '@/features/methods/api/methods.queries';
 import { useSession } from '@/features/auth/hooks/use-session';
+import {
+  certificateProfileFor,
+  certificateProfileReason,
+} from '@/features/calibration/certificate-profile';
+import { toFormValue } from '@/features/methods/api/engine-values';
 import { savingToast } from '@/lib/feedback';
 import { SESSION_STATUS } from './calibrations';
 import type { Session } from '@/features/methods/api/types';
@@ -163,10 +168,15 @@ function SessionCertificate({ session, canReview }: { session: Session; canRevie
   const definition = useQuery(definitionQuery(session.version_id)).data;
   const generatePDF = useGenerateCertificatePDF(lastOk?.id ?? '');
   const review = useReviewSession();
-  const [profile, setProfile] = useState('');
 
+  // El formato no se elige: se deriva de la unidad capturada, como en el
+  // sistema en producción. La ejecución correcta lleva la unidad consigo.
   const profiles = definition?.certificate_profiles ?? [];
-  const effectiveProfile = profile || profiles[0]?.name || '';
+  const unit = toFormValue(lastOk?.inputs['UnidadEscala']);
+  const effectiveProfile = certificateProfileFor(
+    unit,
+    profiles.map((candidate) => candidate.name),
+  );
   const status = SESSION_STATUS[session.status] ?? {
     label: session.status,
     variant: 'outline' as const,
@@ -215,35 +225,25 @@ function SessionCertificate({ session, canReview }: { session: Session; canRevie
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <PreviewDialog runId={lastOk.id} reference={session.reference} profile={effectiveProfile} />
-              {profiles.length > 0 ? (
-                <>
-                  <label className="text-sm" htmlFor="cert-page-profile">
-                    <span className="text-muted-foreground mr-2 text-xs">Formato</span>
-                    <select
-                      id="cert-page-profile"
-                      className="border-input bg-background h-9 rounded-md border px-3 text-sm"
-                      value={effectiveProfile}
-                      onChange={(event) => setProfile(event.target.value)}
-                    >
-                      {profiles.map((candidate) => (
-                        <option key={candidate.name} value={candidate.name}>
-                          {candidate.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <Button
-                    size="sm"
-                    onClick={generate}
-                    disabled={generatePDF.isPending || !effectiveProfile}
-                  >
-                    <FileText aria-hidden />
-                    {generatePDF.isPending ? 'Generando…' : 'Generar PDF (borrador)'}
-                  </Button>
-                </>
+              <PreviewDialog
+                runId={lastOk.id}
+                reference={session.reference}
+                profile={effectiveProfile}
+              />
+              {effectiveProfile ? (
+                <Button size="sm" onClick={generate} disabled={generatePDF.isPending}>
+                  <FileText aria-hidden />
+                  {generatePDF.isPending ? 'Generando…' : 'Generar PDF (borrador)'}
+                </Button>
               ) : null}
             </div>
+            {effectiveProfile ? (
+              <p className="text-muted-foreground text-xs">
+                Formato <span className="font-mono">{effectiveProfile}</span>{' '}
+                {certificateProfileReason(unit)}; la tabla de conversión aparece solo si se
+                pidió en la captura.
+              </p>
+            ) : null}
             {generatePDF.data ? (
               <p className="animate-in fade-in text-sm duration-200">
                 <a

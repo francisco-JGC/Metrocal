@@ -26,6 +26,7 @@ type ProfileData struct {
 	ExecutedAt string
 	Engine     string
 	Status     string
+	Accredited bool
 	Blocks     []RenderedBlock
 }
 
@@ -144,10 +145,22 @@ func BuildProfile(
 		Engine:     run.EngineVersion,
 		Status:     run.Status,
 	}
+	// Nota de acreditación del pie: aparece solo si en la captura se marcó
+	// «¿Equipo acreditado?» — es el `creditable` del sistema en producción,
+	// que cambia la nota del pie y nunca la hoja del certificado.
+	if session != nil && session.Details["Acreditado"] == "Sí" {
+		data.Accredited = true
+	}
 
 	decim := resolutionDecimals(run)
 	for _, block := range profile.Blocks {
 		if !visible(run, block) {
+			continue
+		}
+		// Regla del sistema en producción: la tabla en la segunda unidad solo
+		// se imprime si en la captura se pidió «Mostrar tabla de conversión»
+		// (c_ku_e_w34 no vacía). Sin esa elección, el bloque no existe.
+		if block.Rows == "secundaria" && strings.TrimSpace(textOf(lookup(run, "c_ku_e_w34"))) == "" {
 			continue
 		}
 		rendered := RenderedBlock{Type: block.Type, Title: block.Title, Text: block.Text}
@@ -266,12 +279,24 @@ var profileTemplate = template.Must(template.New("certificate-profile").Parse(`<
   </div>
 </template>
 <template id="pdf-footer">
-  <div style="width:100%; margin:0 0.4in; border-top:1px solid #b91c1c; padding-top:3px;
-      color:#7f1d1d; font-family:Arial, sans-serif; font-size:7.5px; text-align:center;">
+  <div style="width:100%; margin:0 0.4in; font-family:Arial, sans-serif; font-size:7.5px;">
+    {{if .Accredited}}
+    <!-- Texto literal del pie del certificado real cuando el servicio es
+         acreditado (footer.hbs de la referencia). -->
+    <div style="display:flex; justify-content:space-between; gap:12px; padding:2px 0 3px;
+        border-bottom:1px dashed #1f3c88; color:#1f3c88; font-size:7px; text-align:left;">
+      <span>1-Certificado de calibración dentro del alcances de acreditación, con
+        código Acreditation #127758</span>
+      <span>2-Puntos de calibración marcados con (*), son fuera del alcance de
+        acreditación.</span>
+    </div>
+    {{end}}
+    <div style="border-top:1px solid #b91c1c; padding-top:3px; color:#7f1d1d; text-align:center;">
     <div>{{.Banner}} — {{.Warning}}</div>
     <div>Generado por la plataforma Metrocal (motor {{.Engine}}). La emisión oficial, numeración,
       firma y sello corresponden a Metrocal. ·
       Pág. <span class="pageNumber"></span> de <span class="totalPages"></span></div>
+    </div>
   </div>
 </template>
 <style>
