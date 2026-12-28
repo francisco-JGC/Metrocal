@@ -837,6 +837,22 @@ documental).
   10 puntos de linealidad, estabilización y presión.
 - Verificación: 21/21 Playwright, lint 0.
 
+## Cobertura E2E del catálogo de patrones · **COMPLETADA**
+
+Ejecutada el 24 de diciembre de 2026: `scenario-7-patterns.spec.ts`.
+
+- Cubre el ciclo completo: ficha simple (alta, inhabilitar con confirmación),
+  masa patrón calculable (derivados exactos: «mpe 0.0005 g · ρ 7950 kg/m³»),
+  equipo ambiental, y la integración con el asistente (la masa nueva es
+  elegible, suma su Σ nominal y no muestra «sin valores»; la ficha
+  inhabilitada aparece deshabilitada en el select).
+- Arreglo de UI que destapó: los diálogos de alta superaban la pantalla sin
+  scroll (`max-h-[85vh] overflow-y-auto`) — el botón quedaba inaccesible en
+  viewports bajos.
+- Nota técnica: el matcher de texto de Playwright no casa de forma fiable
+  con el carácter Σ; la aserción usa la porción ASCII («nominal: 100 g»).
+- Suite: 8 escenarios × 3 proyectos = 24 ejecuciones en verde.
+
 ## Fase 5 — Frontend administrativo y captura móvil · **BASE IMPLEMENTADA**
 
 Pendiente: pantallas de los módulos empresariales, formularios dinámicos,

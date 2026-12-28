@@ -449,7 +449,7 @@ function CalculableMassDialog({ methodCode }: { methodCode: string }) {
           <Scale aria-hidden /> Nueva masa patrón (calculable)
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Nueva masa patrón calculable</DialogTitle>
           <DialogDescription>
@@ -608,7 +608,7 @@ function AmbientPatternDialog({ methodCode }: { methodCode: string }) {
           <Plus aria-hidden /> Nuevo equipo ambiental
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Nuevo equipo ambiental calculable</DialogTitle>
           <DialogDescription>
